@@ -8,6 +8,20 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 </head>
 <body>
+<div id="taGate" class="hidden">
+<section class="box">
+  <h2>Вход в кабинет преподавателя</h2>
+  <p class="muted">Кабинет содержит нагрузки преподавателей и графики групп. Введите пароль, который выдал руководитель практики.</p>
+  <div class="row">
+    <div class="field"><label>Пароль</label><input type="password" id="taPass" autocomplete="current-password" placeholder="Пароль кабинета"></div>
+  </div>
+  <div class="toolbar"><button class="primary" onclick="taTryLogin()">Войти</button></div>
+  <div id="taMsg" class="muted"></div>
+  <p class="note">Вход действует до закрытия этой вкладки. Кабинет работает в браузере без сервера, поэтому пароль защищает от случайного доступа, а не от намеренного изучения кода страницы.</p>
+</section>
+</div>
+
+<div id="taApp">
 <header>
   <h1>Универсальный конфигуратор практики</h1>
   <p>Импортируйте график любой практики и рассчитайте тематический план и нагрузку преподавателей</p>
@@ -124,7 +138,24 @@
 </main>
 <section class="box no-print"><h2>Учебный курс и зачёт</h2><p><a class="btn" href="course_teacher_demo.html">Открыть демонстрацию преподавателя →</a></p></section>
 
+<section class="box no-print">
+  <h2>Доступ к кабинету</h2>
+  <p class="muted">Пароль меняет только этот браузер: новый хэш сохраняется локально и в общий файл не попадает. Сообщите новый пароль коллегам, чтобы они вводили его при входе.</p>
+  <div class="row">
+    <div class="field"><label>Новый пароль</label><input type="password" id="taNew1" autocomplete="new-password" placeholder="Не короче 8 символов"></div>
+    <div class="field"><label>Повторите новый пароль</label><input type="password" id="taNew2" autocomplete="new-password"></div>
+  </div>
+  <div class="toolbar">
+    <button onclick="taChangePassword()">Изменить пароль</button>
+    <button class="alt" onclick="taResetPassword()">Вернуть общий пароль</button>
+    <button class="alt" onclick="taLock()">Выйти из кабинета</button>
+  </div>
+  <div id="taChangeMsg" class="muted"></div>
+</section>
+</div>
+
 <script src="pp-data.js"></script>
+<script src="teacher-auth.js"></script>
 <script src="teacher.js"></script>
 <script src="github-publish.js"></script>
 </body></html>
