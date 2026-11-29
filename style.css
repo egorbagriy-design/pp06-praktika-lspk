@@ -1,0 +1,370 @@
+
+:root{font-family:Inter,Segoe UI,Arial,sans-serif;color:#162641;background:#f4f7fc}*{box-sizing:border-box}body{margin:0}header{background:#18385f;color:#fff;padding:24px max(24px,calc((100% - 1190px)/2))}header h1{margin:0;font-size:26px}header p{color:#d1e1f4;margin:7px 0 0}main{max-width:1190px;margin:22px auto;padding:0 18px 60px}.box{background:white;border:1px solid #dfe7f1;border-radius:14px;padding:20px;margin:0 0 18px;box-shadow:0 3px 20px #10244308}h2{font-size:20px;margin:0 0 13px}h3{font-size:16px}p{line-height:1.55}.muted{color:#697c95}.row{display:flex;gap:13px;flex-wrap:wrap;align-items:end}.field{flex:1;min-width:185px}label{display:block;margin-bottom:6px;font-size:13px;font-weight:700;color:#39516c}input,select,textarea{width:100%;font:inherit;border:1px solid #c8d5e5;border-radius:8px;padding:9px;color:#183453;background:white}textarea{min-height:95px;resize:vertical}button,.btn{background:#195eb3;border:0;color:white;border-radius:9px;padding:11px 15px;cursor:pointer;font:inherit;font-weight:600;margin:4px 5px 4px 0}button.alt,.btn.alt{background:#e9f0fa;color:#20518b}button.warn{background:#a54838}button:disabled{opacity:.45;cursor:not-allowed}table{width:100%;border-collapse:collapse;margin:10px 0;font-size:13px}th,td{border:1px solid #d7e0ea;padding:8px;vertical-align:top}th{background:#ebf1f8;text-align:left}small{color:#63788f}.pill{display:inline-block;padding:5px 10px;border-radius:30px;background:#eaf2fb;margin:3px 6px 3px 0;font-size:13px}.danger{color:#a43e37}.ok{color:#216b49}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}.metric{padding:16px;border-radius:12px;background:#f1f5fb}.metric strong{display:block;font-size:26px;margin-top:3px}.toolbar{margin:15px 0}.hidden{display:none!important}.paper{background:white}.paper h2{text-align:center}.paper .sign{margin-top:20px}.paper table{font-size:12px}.note{background:#fff7e6;border-left:4px solid #d99b2d;padding:12px 15px}.daybtn{padding:10px;background:#e9f0fa;color:#154470;border-radius:8px}.daybtn.active{background:#195eb3;color:white}.printonly{display:none}@media print{header,.no-print,button,input,textarea,select,.toolbar{display:none!important}main{max-width:none;padding:0;margin:0}.box{border:0;box-shadow:none;padding:0;margin:0}.paper{break-after:page}.paper:last-child{break-after:auto}.printonly{display:block}body{background:white}table{font-size:10px;page-break-inside:auto}tr{break-inside:avoid}th,td{padding:4px}h2{font-size:17px}}
+
+.mini-nav{display:flex;flex-wrap:wrap;gap:4px;margin:12px 0}.mini-nav button{min-width:39px;margin:2px}.lesson{background:#f6f9fd;border-left:4px solid #3970ae;padding:14px 18px;margin:14px 0;border-radius:7px}.qitem{padding:13px 16px;border:1px solid #dce6f0;border-radius:9px;margin:12px 0}.choice{display:block;padding:8px 10px;margin:3px 0;font-size:14px;font-weight:400}.choice input{width:auto;margin-right:8px}.clock{font-size:20px;font-weight:700;color:#164a83}.clock span{font-variant-numeric:tabular-nums}.btn{display:inline-block;text-decoration:none}.box a{color:#164f9a}@media print{#printCourse:not(.hidden){display:block!important}body:has(#printCourse:not(.hidden)) main>.box,body:has(#printCourse:not(.hidden)) main>p{display:none!important}}
+
+.doc-preview-header{margin:26px 0 10px;padding:10px 14px;border-radius:8px;background:#eaf2fb;color:#123d6c;font-size:15px;font-weight:700}.doc-preview-header:first-child{margin-top:4px}#previewContent>.paper{border:1px solid #d7e0ea;box-shadow:0 4px 16px #142a4312;margin-bottom:18px;padding:20px;border-radius:8px;overflow:auto}#previewContent>.paper table{font-size:11px}#previewPanel{scroll-margin-top:20px}@media print{body.printing-pp06 #printArea{display:block!important}body.printing-pp06 header,body.printing-pp06 #previewPanel,body.printing-pp06 main>.box,body.printing-pp06 main>section{display:none!important}body.printing-pp06 #printArea .doc-preview-header{display:none}body.printing-pp06 #printArea>.paper{display:block!important;border:0;box-shadow:none;padding:0;margin:0;break-after:page}body.printing-pp06 #printArea>.paper:last-child{break-after:auto}}
+
+/* ВЕРСИЯ 4: шрифты и начертания согласно УМК УП.06 v8.
+   Интерфейс — Inter / Segoe UI / Arial; документы — Times New Roman. */
+:root,html,body{font-family:Inter,'Segoe UI',Arial,sans-serif}
+button,.btn,input,select,textarea{font-family:inherit}
+label{font-weight:600}
+/* Печатные документы оформлены как УП: основной текст 11 pt, межстрочный 1.23, заголовки 15/12 pt. */
+.paper,#previewContent .paper,#printArea .paper{font-family:'Times New Roman',Times,serif!important;font-size:11pt;line-height:1.23;color:#000}
+.paper p,#previewContent .paper p,#printArea .paper p{text-align:justify}
+.paper h2,#previewContent .paper h2,#printArea .paper h2{font-family:'Times New Roman',Times,serif;font-size:15pt;line-height:1.2;text-align:center;font-weight:700}
+.paper h3,#previewContent .paper h3,#printArea .paper h3{font-family:'Times New Roman',Times,serif;font-size:12pt;line-height:1.2;font-weight:700}
+.paper table,#previewContent .paper table,#printArea .paper table{font-family:'Times New Roman',Times,serif;font-size:10pt;line-height:1.15}
+.paper th,#previewContent .paper th,#printArea .paper th{font-weight:700}
+.paper td,#previewContent .paper td,#printArea .paper td{font-weight:400}
+.paper b,.paper strong{font-weight:700}
+/* Таблица тематического плана и ведомость — компактная плотность, как в УП. */
+@page{size:A4 portrait;margin:12mm 13mm}
+@media print{
+ html,body{font-family:'Times New Roman',Times,serif!important;color:#000!important;background:#fff!important}
+ .paper,#printArea .paper{font:11pt/1.23 'Times New Roman',Times,serif!important;max-width:none!important;color:#000!important}
+ .paper h2,#printArea .paper h2{font-size:15pt!important;font-weight:700!important}
+ .paper h3,#printArea .paper h3{font-size:12pt!important;font-weight:700!important}
+ .paper p,#printArea .paper p{font-size:11pt!important;line-height:1.23!important}
+ .paper table,#printArea .paper table{font-family:'Times New Roman',Times,serif!important;font-size:10pt!important;line-height:1.1!important}
+ .paper th,.paper td,#printArea .paper th,#printArea .paper td{padding:3pt 4pt!important;border:1px solid #222!important}
+ .paper tr,#printArea .paper tr{break-inside:avoid}
+ .paper{break-after:page;page-break-after:always}
+ .paper:last-child{break-after:auto;page-break-after:auto}
+}
+
+/* Версия 5: индивидуальный одностраничный режим печати табеля и графиков.
+   Другие формы по-прежнему печатаются обычным многостраничным комплектом. */
+@page pp06_landscape {size:A4 landscape;margin:8mm 9mm}
+@page pp06_portrait {size:A4 portrait;margin:10mm 11mm}
+.paper.pp06-onepage{page:pp06_landscape;break-after:page;break-inside:avoid;page-break-inside:avoid}
+.paper.pp06-onepage:last-child{break-after:auto}
+.paper.pp06-onepage .compact-note{font-size:7.5pt}
+/* На экране — достоверное представление раскладки A4, без изменения оригинала. */
+#previewContent>.paper.pp06-onepage{max-width:1123px;margin-left:auto;margin-right:auto;padding:24px}
+#previewContent>.paper.pp06-onepage table{table-layout:fixed}
+@media print{
+ .paper.pp06-onepage,#printArea .paper.pp06-onepage{
+  page:pp06_landscape!important;width:100%!important;max-width:100%!important;
+  break-inside:avoid!important;page-break-inside:avoid!important;
+  padding:0!important;margin:0!important;box-shadow:none!important;
+  font:8pt/1.05 'Times New Roman',Times,serif!important;
+ }
+ .paper.pp06-onepage h2,#printArea .paper.pp06-onepage h2{font-size:11pt!important;line-height:1.05!important;margin:0 0 3pt!important}
+ .paper.pp06-onepage h3,#printArea .paper.pp06-onepage h3{font-size:9pt!important;margin:1pt 0 2pt!important}
+ .paper.pp06-onepage p,#printArea .paper.pp06-onepage p{font-size:8pt!important;line-height:1.05!important;margin:1.5pt 0!important;text-align:left!important}
+ .paper.pp06-onepage table,#printArea .paper.pp06-onepage table{
+  font:7.3pt/1.04 'Times New Roman',Times,serif!important;
+  table-layout:fixed!important;width:100%!important;margin:2pt 0!important;
+  border-collapse:collapse!important;
+ }
+ .paper.pp06-onepage th,.paper.pp06-onepage td,#printArea .paper.pp06-onepage th,#printArea .paper.pp06-onepage td{
+  font-size:7.3pt!important;line-height:1.04!important;padding:1.3pt 2pt!important;
+  word-break:normal!important;overflow-wrap:anywhere!important;
+  vertical-align:middle!important;border:0.45pt solid #555!important;
+ }
+ .paper.pp06-onepage tr,#printArea .paper.pp06-onepage tr{break-inside:avoid!important}
+ .paper.pp06-onepage hr,#printArea .paper.pp06-onepage hr{margin:1pt 0!important;border:0;border-top:.4pt solid #aaa}
+ .paper.pp06-onepage b,.paper.pp06-onepage strong{font-weight:700}
+ /* Вместимость 24 тем с длинными названиями (одна сторона листа). */
+ .paper.pp06-themes table,#printArea .paper.pp06-themes table{font-size:6.9pt!important;line-height:1!important}
+ .paper.pp06-themes th,.paper.pp06-themes td,#printArea .paper.pp06-themes th,#printArea .paper.pp06-themes td{
+  font-size:6.9pt!important;line-height:1!important;padding:1pt 1.7pt!important;
+ }
+ .paper.pp06-themes th:nth-child(1),.paper.pp06-themes td:nth-child(1){width:4%}
+ .paper.pp06-themes th:nth-child(2),.paper.pp06-themes td:nth-child(2){width:52%}
+ .paper.pp06-themes th:nth-child(3),.paper.pp06-themes td:nth-child(3){width:5%}
+ .paper.pp06-themes th:nth-child(4),.paper.pp06-themes td:nth-child(4){width:18%}
+ .paper.pp06-themes th:nth-child(5),.paper.pp06-themes td:nth-child(5){width:21%}
+ .paper.pp06-calendar th:nth-child(1),.paper.pp06-calendar td:nth-child(1){width:11%}
+ .paper.pp06-calendar th:nth-child(2),.paper.pp06-calendar td:nth-child(2){width:5%}
+ .paper.pp06-calendar th:nth-child(3),.paper.pp06-calendar td:nth-child(3){width:46%}
+ .paper.pp06-calendar th:nth-child(4),.paper.pp06-calendar td:nth-child(4){width:21%}
+ .paper.pp06-calendar th:nth-child(5),.paper.pp06-calendar td:nth-child(5){width:17%}
+ .paper.pp06-timesheet th,.paper.pp06-timesheet td,#printArea .paper.pp06-timesheet th,#printArea .paper.pp06-timesheet td{
+  font-size:8.5pt!important;line-height:1.08!important;padding:2.5pt 3pt!important
+ }
+}
+
+/* Версия 6 — титульный лист повторяет геометрию УП.06, а не общий .paper. */
+.pp06-header-nav{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:16px}
+.pp06-header-nav a{text-decoration:none;display:inline-flex;align-items:center;border-radius:8px;padding:11px 16px;font-weight:700}
+.pp06-header-nav .pp06-nav-primary{background:#fff;color:#164a83}
+.pp06-header-nav .pp06-nav-secondary{background:#ffffff21;color:#fff;border:1px solid #ffffff66}
+.box a.btn.pp06-course-cta{color:#fff!important;background:#195eb3;text-decoration:none;display:inline-flex;padding:12px 18px;font-weight:700}
+.pp06-course-nav{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:16px;align-items:center}
+.pp06-course-nav a{display:inline-flex;padding:11px 15px;border-radius:8px;font-weight:700;text-decoration:none}
+.pp06-back-btn{background:#195eb3;color:#fff!important}
+.pp06-nav-light{background:#e9f0fa;color:#20518b!important}
+/* Обложка как в УП: отдельные смысловые классы, никакого text-align:justify. */
+.paper.pp06-cover,#previewContent .paper.pp06-cover,#printArea .paper.pp06-cover{
+ font:11pt/1.23 'Times New Roman',Times,serif!important;color:#000!important;
+ display:flex;flex-direction:column;box-sizing:border-box;
+ min-height:265mm;max-width:210mm;width:100%;padding:17mm 13mm 12mm;
+ text-align:center!important;page:pp06_portrait;
+ break-inside:avoid;page-break-inside:avoid;
+}
+.paper.pp06-cover p,#previewContent .paper.pp06-cover p,#printArea .paper.pp06-cover p{
+ margin:0 0 10mm!important;line-height:1.45!important;text-align:center!important;font-size:11pt!important;
+}
+.paper.pp06-cover p.college,#previewContent .paper.pp06-cover p.college,#printArea .paper.pp06-cover p.college{
+ margin:0 auto 26mm!important;max-width:100%;text-align:center!important;line-height:1.4!important;
+}
+.paper.pp06-cover h2,#previewContent .paper.pp06-cover h2,#printArea .paper.pp06-cover h2{
+ text-align:center!important;font:700 17pt/1.2 'Times New Roman',Times,serif!important;
+ margin:0 0 17mm!important;
+}
+.paper.pp06-cover p.cover-pm,#previewContent .paper.pp06-cover p.cover-pm,#printArea .paper.pp06-cover p.cover-pm{
+ font-weight:700!important;text-transform:uppercase;text-align:center!important;
+}
+.paper.pp06-cover p.cover-student,#previewContent .paper.pp06-cover p.cover-student,#printArea .paper.pp06-cover p.cover-student{
+ text-align:center!important;margin-bottom:6mm!important;
+}
+.paper.pp06-cover p.cover-leaders,#previewContent .paper.pp06-cover p.cover-leaders,#printArea .paper.pp06-cover p.cover-leaders{
+ text-align:right!important;margin:7mm 0 0 auto!important;max-width:88%;
+}
+.paper.pp06-cover p.cover-year,#previewContent .paper.pp06-cover p.cover-year,#printArea .paper.pp06-cover p.cover-year{
+ margin:auto 0 0!important;text-align:center!important;
+}
+@media print{
+ .pp06-header-nav,.pp06-course-nav{display:none!important}
+ .paper.pp06-cover,#printArea .paper.pp06-cover{
+  min-height:265mm!important;height:265mm!important;max-height:265mm!important;
+  max-width:none!important;width:100%!important;border:0!important;
+  margin:0!important;padding:14mm 0 0!important;
+  box-shadow:none!important;break-after:page;page-break-after:always;
+ }
+ .paper.pp06-cover:last-child,#printArea .paper.pp06-cover:last-child{break-after:auto;page-break-after:auto}
+}
+
+/* Оригинальные титульные листы ПМ.06: геометрия и типографика исходных бланков. */
+@page pp06_title { size: A4 portrait; margin: 0; }
+.pp06-title-sheet{page:pp06_title;position:relative;display:block;box-sizing:border-box;width:210mm;height:297mm;min-height:297mm;max-height:297mm;overflow:hidden;background:#fff;color:#000;font-family:'Times New Roman',Times,serif!important;font-size:14pt;line-height:1.0!important;font-weight:normal;text-align:center;padding:0;margin:0;break-after:page;page-break-after:always}
+.pp06-title-sheet *{box-sizing:border-box;font-family:'Times New Roman',Times,serif!important;color:#000}
+.pp06-title-college{position:absolute;top:20mm;left:14mm;right:14mm;font-size:12pt;line-height:1.0;text-align:center;font-weight:normal}
+.pp06-title-bold{font-weight:bold}
+.pp06-diary-heading{position:absolute;top:103mm;left:10mm;right:10mm;font-size:14pt;line-height:1.0;text-align:center}
+.pp06-diary-pm{font-size:12pt}
+.pp06-diary-student{position:absolute;top:185mm;left:110mm;width:88mm;text-align:left;font-size:14pt;line-height:1.0}
+.pp06-title-place{position:absolute;left:0;right:0;top:268mm;font-size:12pt;line-height:1.25;text-align:center}
+.pp06-report-heading{position:absolute;top:94mm;left:10mm;right:10mm;font-size:14pt;line-height:1.5;text-align:center}
+.pp06-report-pm{font-size:12pt;line-height:1.0}
+.pp06-report-student{position:absolute;top:133mm;left:12mm;right:12mm;text-align:center;font-size:14pt;line-height:1.0}
+.pp06-report-group{margin-top:5mm}
+.pp06-report-student>div:last-child{margin-top:5mm}
+.pp06-title-leaders{position:absolute;top:195mm;left:28mm;width:170mm;text-align:right;font-size:14pt;line-height:1.0}
+.pp06-title-final .pp06-report-heading{top:84mm}
+.pp06-title-final .pp06-report-student{top:118mm}
+.pp06-title-final .pp06-report-group{margin-top:10mm}
+.pp06-title-final .pp06-title-leaders{top:177mm}
+.pp06-sign-caption{text-align:center;font-size:10pt;line-height:1.0;margin-top:0;margin-bottom:2mm}
+.pp06-title-year{position:absolute;left:0;right:0;top:270mm;font-size:12pt;line-height:1.0;text-align:center}
+@media print{
+ body.printing-pp06 #printArea>.pp06-title-sheet{display:block!important;width:210mm!important;height:297mm!important;min-height:297mm!important;max-height:297mm!important;margin:0!important;padding:0!important;border:0!important;box-shadow:none!important;break-after:page!important;page-break-after:always!important;overflow:hidden!important}
+ body.printing-pp06 #printArea>.pp06-title-sheet:last-child{break-after:auto!important;page-break-after:auto!important}
+}
+
+@page pp06_schedule { size: A4 portrait; margin: 0; }
+/* Версия 7: единый комплект из 13 разделов. Страницы графика включаются в общий вывод как точные копии исходного утверждённого документа. */
+#previewContent>.pp06-schedule-page{page:pp06_schedule;width:210mm;max-width:100%;min-height:297mm;padding:0;margin:0 auto 18px;overflow:hidden;background:#fff}
+#previewContent>.pp06-schedule-page img{display:block;width:100%;height:auto;max-height:297mm;object-fit:contain}
+@media print{
+ body.printing-pp06 #printArea>.pp06-schedule-page{page:pp06_schedule!important;display:block!important;width:210mm!important;height:297mm!important;min-height:297mm!important;max-height:297mm!important;margin:0!important;padding:0!important;border:0!important;box-shadow:none!important;overflow:hidden!important;break-after:page!important;page-break-after:always!important}
+ body.printing-pp06 #printArea>.pp06-schedule-page img{display:block;width:210mm!important;height:297mm!important;max-height:297mm!important;object-fit:fill!important}
+ body.printing-pp06 #printArea>.pp06-title-sheet:last-child{break-after:auto!important;page-break-after:auto!important}
+}
+
+
+/* Титульные листы ПМ.06: исходные DOCX отрендерены без изменения типографики;
+   ФИО и группа накладываются в координатах оригинального PDF. */
+.pp06-title-image{position:relative!important;width:210mm!important;height:297mm!important;min-height:297mm!important;max-height:297mm!important;padding:0!important;margin:0!important;overflow:hidden!important;background:#fff!important}
+.pp06-title-image-bg{position:absolute!important;inset:0!important;display:block!important;width:210mm!important;height:297mm!important;max-width:none!important;max-height:none!important;object-fit:fill!important}
+.pp06-title-overlay{position:absolute!important;inset:0!important;display:block!important;width:210mm!important;height:297mm!important;overflow:visible!important}
+
+/* Персонализация оригинального графика: фон страницы 3 остаётся исходным,
+   ФИО и группа накладываются отдельным текстовым слоем из профиля. */
+.pp06-schedule-personal{position:relative!important;width:210mm!important;height:297mm!important;min-height:297mm!important;max-height:297mm!important}
+.pp06-schedule-personal img{position:absolute;inset:0;width:210mm!important;height:297mm!important;object-fit:fill}
+.pp06-schedule-overlay{position:absolute;inset:0;display:block;width:210mm!important;height:297mm!important;overflow:visible;pointer-events:none}
+body.printing-pp06 #printArea>.pp06-schedule-personal{position:relative!important}
+body.printing-pp06 #printArea>.pp06-schedule-personal img{position:absolute!important;inset:0;width:210mm!important;height:297mm!important;object-fit:fill!important}
+body.printing-pp06 #printArea>.pp06-schedule-personal .pp06-schedule-overlay{position:absolute!important;inset:0;width:210mm!important;height:297mm!important}
+
+
+/* Длинные наименования организаций: разрешаем перенос внутри длинных слов,
+   чтобы текст из профиля не выходил за поля PDF. Обычные слова и верстка
+   при нормальной длине остаются без изменений. */
+.paper p,
+#previewContent .paper p,
+#printArea .paper p,
+.paper td,
+.paper th,
+#previewContent .paper td,
+#previewContent .paper th,
+#printArea .paper td,
+#printArea .paper th {
+  overflow-wrap: anywhere;
+  word-wrap: break-word;
+  word-break: normal;
+}
+
+
+/* Профиль организации: сведения заполняются студентом один раз и переносятся в формы. */
+.pp06-org-profile .field{min-width:250px}
+.pp06-org-data{width:100%;table-layout:fixed;border-collapse:collapse}
+.pp06-org-data th{width:34%;text-align:left}
+.pp06-org-data td{width:66%;white-space:normal;overflow-wrap:anywhere;word-break:normal}
+.paper p,.paper td{overflow-wrap:anywhere;word-break:normal}
+.paper .pp06-org-data{font-size:10pt}
+.paper .pp06-org-data th,.paper .pp06-org-data td{padding:6px 7px;vertical-align:top}
+
+/* Оценочная ведомость охватывает все 24 темы ПМ.06 и может занимать несколько страниц. */
+@page pp06_assessment{size:A4 portrait;margin:10mm 11mm}
+.paper.pp06-assessment{page:pp06_assessment;break-inside:auto!important;page-break-inside:auto!important}
+.paper.pp06-assessment .pp06-assessment-table{width:100%;table-layout:fixed;font-size:8.5pt;line-height:1.1}
+.paper.pp06-assessment .pp06-assessment-table th:nth-child(1){width:5%}
+.paper.pp06-assessment .pp06-assessment-table th:nth-child(2){width:10%}
+.paper.pp06-assessment .pp06-assessment-table th:nth-child(3){width:47%}
+.paper.pp06-assessment .pp06-assessment-table th:nth-child(4){width:7%}
+.paper.pp06-assessment .pp06-assessment-table th:nth-child(5){width:12%}
+.paper.pp06-assessment .pp06-assessment-table th:nth-child(6){width:19%}
+.paper.pp06-assessment .pp06-assessment-table thead{display:table-header-group}
+.paper.pp06-assessment .pp06-assessment-table tr{break-inside:avoid!important;page-break-inside:avoid!important}
+.paper.pp06-assessment .pp06-assessment-table th,.paper.pp06-assessment .pp06-assessment-table td{padding:4px 5px;vertical-align:top;overflow-wrap:anywhere}
+@media print{
+ body.printing-pp06 #printArea>.paper.pp06-assessment{break-inside:auto!important;page-break-inside:auto!important}
+ body.printing-pp06 #printArea .pp06-assessment-table thead{display:table-header-group!important}
+ body.printing-pp06 #printArea .pp06-assessment-table tr{break-inside:avoid!important;page-break-inside:avoid!important}
+ body.printing-pp06 #printArea .pp06-org-data td{overflow-wrap:anywhere!important;word-break:normal!important}
+}
+
+
+
+/* Оценочная ведомость: 18 тем на первой странице, 6 — на продолжении. */
+@page pp06_assessment{size:A4 portrait;margin:9mm 10mm}
+.paper.pp06-assessment{page:pp06_assessment;break-inside:auto!important;page-break-inside:auto!important}
+.paper.pp06-assessment .pp06-assessment-table{width:100%;table-layout:fixed;font-size:8.2pt;line-height:1.08}
+.paper.pp06-assessment .pp06-assessment-table th:nth-child(1){width:5%}
+.paper.pp06-assessment .pp06-assessment-table th:nth-child(2){width:10%}
+.paper.pp06-assessment .pp06-assessment-table th:nth-child(3){width:47%}
+.paper.pp06-assessment .pp06-assessment-table th:nth-child(4){width:7%}
+.paper.pp06-assessment .pp06-assessment-table th:nth-child(5){width:12%}
+.paper.pp06-assessment .pp06-assessment-table th:nth-child(6){width:19%}
+.paper.pp06-assessment .pp06-assessment-table thead{display:table-header-group}
+.paper.pp06-assessment .pp06-assessment-table tr{break-inside:avoid!important;page-break-inside:avoid!important}
+.paper.pp06-assessment .pp06-assessment-table th,.paper.pp06-assessment .pp06-assessment-table td{padding:3px 4px;vertical-align:top;overflow-wrap:anywhere}
+.paper.pp06-assessment h2{margin:0 0 5px}
+.paper.pp06-assessment p{margin:4px 0}
+.paper.pp06-assessment .pp06-assessment-page2{break-before:page;page-break-before:always}
+.paper.pp06-assessment .pp06-assessment-sign{margin-top:6px;break-inside:avoid;page-break-inside:avoid}
+@media print{
+ body.printing-pp06 #printArea>.paper.pp06-assessment{break-inside:auto!important;page-break-inside:auto!important}
+ body.printing-pp06 #printArea .pp06-assessment-table thead{display:table-header-group!important}
+ body.printing-pp06 #printArea .pp06-assessment-table tr{break-inside:avoid!important;page-break-inside:avoid!important}
+ body.printing-pp06 #printArea .pp06-assessment-page2{break-before:page!important;page-break-before:always!important}
+}
+
+
+/* Глобальный конфигуратор преподавателя: импорт исходных графиков и расчёт дневных лимитов. */
+.pp06-teacher-row{align-items:end;margin:10px 0;padding:10px;border:1px solid #d9dee7;border-radius:10px}
+.pp06-teacher-row .field{min-width:180px}
+#scheduleFile{max-width:100%}
+#importMapping{margin-top:16px;padding:14px;border:1px solid #d9dee7;border-radius:10px;background:#fafbfd}
+#importPreview{max-height:320px;overflow:auto;margin:12px 0}
+#importPreview table{min-width:600px}
+#capacitySummary table,#themePlan table,#calendar table,#detail table{min-width:720px}
+.table-scroll{max-width:100%;overflow-x:auto}
+#themePlan th{white-space:normal;min-width:90px}
+#themePlan th:nth-child(3){min-width:260px}
+#themePlan td{text-align:center}
+#themePlan td:nth-child(3){text-align:left}
+.pp06-global-print{break-inside:auto!important}
+.pp06-global-print table{width:100%;table-layout:auto;font-size:9pt;border-collapse:collapse}
+.pp06-global-print th,.pp06-global-print td{border:1px solid #333;padding:4px;vertical-align:top;overflow-wrap:anywhere}
+.pp06-global-print thead{display:table-header-group}
+.pp06-global-print tr{break-inside:avoid;page-break-inside:avoid}
+@media(max-width:800px){.pp06-teacher-row{display:grid;grid-template-columns:1fr 1fr}.pp06-teacher-row button{grid-column:1/-1}}
+
+
+/* Явный список всех преподавателей, ведущих занятия в конкретный день. */
+.day-teacher-list{display:flex;flex-direction:column;gap:5px;min-width:180px}
+.day-teacher-row{display:flex;align-items:baseline;justify-content:space-between;gap:14px;padding:4px 7px;border:1px solid #e0e5ec;border-radius:6px;background:#f8fafc}
+.day-teacher-name{font-weight:600}
+.day-teacher-hours{white-space:nowrap}
+.day-teacher-total{margin-top:7px;padding-top:5px;border-top:1px solid #d8dee8;font-size:12px;font-weight:700;text-align:right}
+@media print{
+ .day-teacher-row{background:#fff;border-color:#999;break-inside:avoid}
+ .day-teacher-total{border-top-color:#777}
+}
+
+
+/* Понятные инструкции вместо голого сообщения об ошибке распределения. */
+.validation-errors,.validation-next,.validation-repair{margin:10px 0;padding:12px 14px;border-radius:9px;line-height:1.5}
+.validation-errors{color:#8b2e20;background:#fff3f0;border:1px solid #f2b7ad}
+.validation-errors ul,.validation-errors ol{margin:8px 0 0;padding-left:22px}
+.validation-errors li{margin:7px 0}
+.validation-advice{display:inline-block;margin-top:3px;color:#633c34}
+.validation-next{color:#194d82;background:#eef5ff;border:1px solid #c8dcf7}
+.validation-repair{color:#205c3b;background:#eef9f1;border:1px solid #c4e5ce}
+
+
+/* Компактный календарь: преподаватели одной строкой, зачёт — отдельной текстовой пометкой. */
+.day-teacher-list{display:block!important;min-width:0!important}
+.day-teacher-compact{font-size:inherit;line-height:1.25;overflow-wrap:anywhere}
+.day-teacher-inline{display:inline}
+.day-credit-line{margin-top:3px;padding-top:2px;border-top:1px solid #d8dee8;font-size:.94em;line-height:1.2;overflow-wrap:anywhere}
+.day-credit-hours{white-space:nowrap}
+.day-credit-missing{color:#a33;font-weight:600}
+.day-teacher-row,.day-teacher-total{display:none!important}
+@media print{
+ .day-credit-line{margin-top:2px;padding-top:2px;border-top:1px solid #777}
+ .day-teacher-compact,.day-credit-line{font-size:8.5pt;line-height:1.12}
+}
+
+
+/* Ручная настройка распределения непосредственно по темам. */
+.topic-edit-toolbar{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin:0 0 10px}
+.topic-edit-toolbar p{margin:0;flex:1 1 420px}
+.topic-hours-input{width:76px;min-width:64px;padding:6px 7px;text-align:center;font-variant-numeric:tabular-nums}
+#themePlan table{min-width:780px}
+#themePlan th:not(:nth-child(-n+4)),#themePlan td:not(:nth-child(-n+4)){text-align:center;white-space:nowrap}
+@media print{
+ .topic-edit-toolbar button,.topic-hours-input{display:none!important}
+ #themePlan table{min-width:0}
+}
+
+/* Individual day save and print controls */
+.day-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:16px 0 8px;padding:12px;border:1px solid #d7e1ef;border-radius:10px;background:#f8fbff}
+.day-actions button{padding:9px 14px;border-radius:8px;cursor:pointer}
+.day-actions .muted{font-size:13px}
+@media print{.day-actions{display:none!important}}
+
+/* Download each saved diary day as a separate Word-compatible file. */
+.day-nav-item{display:inline-flex;align-items:center;gap:4px;margin:0 5px 6px 0}
+.day-download-mini{border:1px solid #c9d8ea;background:#fff;color:#174b83;border-radius:7px;padding:5px 7px;font-size:12px;cursor:pointer}
+.day-download-mini:hover{background:#edf5ff}
+.day-actions button:disabled{opacity:.45;cursor:not-allowed}
+@media print{.day-download-mini{display:none!important}}
+
+
+/* Практики: реестр выбора */
+.pr-list{display:flex;flex-direction:column;gap:10px;margin:12px 0}
+.pr-item{display:flex;justify-content:space-between;align-items:center;border:1px solid #d7e0ea;border-radius:10px;padding:12px 16px;background:#fafbfd;transition:border-color .15s}
+.pr-item.pr-active{border-color:#195eb3;background:#e8f1fb}
+.pr-title{font-size:15px;font-weight:700;color:#162641}
+.pr-sub{font-size:12px;color:#697c95;margin-top:2px}
+.pr-actions{display:flex;gap:6px;align-items:center}
+.pr-btn{padding:7px 12px;font-size:13px;margin:0}
+.pr-btn-on{background:#195eb3;cursor:default}
+.pr-btn-del{color:#a43e37;background:#fdf2f2}
+.pr-badge{font-size:11px;padding:2px 8px;border-radius:12px;font-weight:600;margin-left:6px}
+.pr-approved{background:#e6f4ea;color:#1a7a3d}
+.pr-draft{background:#fdf3e8;color:#a0642e}
+@media(max-width:700px){.pr-item{flex-direction:column;align-items:flex-start}.pr-actions{margin-top:8px}}
+
+/* Публикация на GitHub */
+.gh-links{margin-top:10px;padding:10px 12px;border:1px solid #dde3ec;border-radius:10px;background:#fbfcfe}
+.gh-links ul{margin:6px 0 0 18px;padding:0}
+.gh-links li{margin:3px 0;font-size:13px}
+.gh-links code{background:#eef2f8;padding:2px 6px;border-radius:5px;font-size:12px;user-select:all}

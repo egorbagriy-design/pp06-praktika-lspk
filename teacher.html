@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Универсальный конфигуратор производственной практики</title>
+<link rel="stylesheet" href="style.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+</head>
+<body>
+<header>
+  <h1>Универсальный конфигуратор практики</h1>
+  <p>Импортируйте график любой практики и рассчитайте тематический план и нагрузку преподавателей</p>
+</header>
+<main>
+<section class="box no-print">
+  <h2>1. Исходный график практики</h2>
+  <p class="muted">Загрузите исходный график в DOCX, PDF, XLSX, CSV, TSV, TXT или JSON. Данные будут извлечены в таблицу, которую можно проверить и скорректировать до расчёта. Старый формат DOC предварительно сохраните как DOCX. Для чтения PDF и XLSX требуется подключение к интернету; DOCX и CSV можно обрабатывать локально.</p>
+  <div class="row">
+    <div class="field"><label>Файл графика</label><input id="scheduleFile" type="file" accept=".docx,.pdf,.xlsx,.xls,.csv,.tsv,.txt,.json" onchange="handleScheduleFile(this.files[0])"></div>
+    <div class="field"><label>Название практики / программы</label><input id="scheduleTitle" placeholder="Например: Производственная практика по ПМ.06"></div>
+    <div class="field"><label>Группа</label><input id="scheduleGroup" placeholder="ИСП-23-2"></div>
+  </div>
+  <div class="row">
+    <div class="field"><label>Дата начала</label><input id="scheduleStart" type="date"></div>
+    <div class="field"><label>Дата окончания</label><input id="scheduleEnd" type="date"></div>
+    <div class="field"><label>Общий объём (часы)</label><input id="scheduleTotal" type="number" min="1" step="1"></div>
+  </div>
+  <div id="importStatus" class="muted"></div>
+  <div id="importMapping" class="hidden">
+    <h3>Проверка распознанной таблицы</h3>
+    <p class="muted">Проверьте строки и при необходимости выберите столбцы с датой, темой и количеством часов. Для расчёта требуется дата, тема и часы по каждой строке либо дата и часы с названием работы.</p>
+    <div class="row">
+      <div class="field"><label>Столбец с датой</label><select id="mapDate"></select></div>
+      <div class="field"><label>Столбец с темой / видом работ</label><select id="mapTopic"></select></div>
+      <div class="field"><label>Столбец с часами</label><select id="mapHours"></select></div>
+      <div class="field"><label>Столбец с разделом / кодом</label><select id="mapSection"></select></div>
+    </div>
+    <div id="importPreview" class="table-scroll"></div>
+    <button onclick="applyImportedSchedule()">Использовать этот график</button>
+  </div>
+  <div class="toolbar">
+    <button class="alt" onclick="restoreDefaultSchedule()">Вернуть исходный график ПМ.06</button>
+    <button class="alt" onclick="exportScheduleTemplate()">Скачать шаблон CSV</button>
+  </div>
+</section>
+
+<section class="box no-print">
+  <h2>2. Нагрузка преподавателей</h2>
+  <p class="muted">Для каждого преподавателя укажите общее количество часов и максимально допустимое количество часов в один день. В один день могут вести занятия два, три или больше преподавателей: график покажет фамилию каждого и точное количество его часов. Алгоритм не превысит дневные лимиты и проверит выполнимость распределения.</p>
+  <div id="teachers"></div>
+  <button class="alt" onclick="addTeacher()">+ Добавить преподавателя</button>
+  <div id="status"></div>
+</section>
+
+<section class="box no-print">
+  <h2>3. Правила распределения</h2>
+  <div class="row">
+    <div class="field"><label>Метод распределения</label><select id="method" onchange="save()"><option value="balanced">Равномерно по дням с учётом лимитов</option><option value="sequential">Последовательные блоки, с учётом лимитов</option></select></div>
+    <div class="field"><label>Ответственный за итоговый зачёт</label><select id="examOwner"><option value="auto">По алгоритму</option></select></div>
+  </div>
+  <button onclick="distribute()">Рассчитать график преподавателей</button>
+  <button class="alt" onclick="save()">Сохранить черновик</button>
+  <button class="alt" onclick="exportConfig(false)">Скачать черновик JSON</button>
+  <button onclick="exportConfig(true)" id="publishBtn">Утвердить и экспортировать для студента</button>
+  <label class="pill">Импорт утверждённой конфигурации <input type="file" accept=".json" onchange="importConfig(this.files[0])" style="width:230px"></label>
+  <div id="notice"></div>
+</section>
+
+<section class="box no-print">
+  <h2>4. Публикация практик для студентов</h2>
+  <p class="muted">После утверждения графика добавьте практику в список публикации. Затем скачайте <b>published.js</b> и положите его в папку студенческой версии рядом со <b>student.html</b> — практики появятся у студентов в разделе «Практика». Можно опубликовать несколько практик: каждая группа увидит свою.</p>
+  <div class="toolbar">
+    <button onclick="publishCurrentPractice(true)">Опубликовать текущий график</button>
+    <button class="alt" onclick="downloadPublishedJs()">Скачать published.js</button>
+  </div>
+  <div id="publishedList"></div>
+
+  <h3>Публикация на GitHub Pages</h3>
+  <p class="muted">Практики хранятся в файле <b>published.js</b> репозитория GitHub Pages: студенты получают их сразу после обновления страницы, без пересылки файлов. Укажите токен с правом записи в репозиторий (рекомендуется fine-grained с правом <b>Contents: Read and write</b> только для этого репозитория). Токен сохраняется только в этом браузере и отправляется исключительно на <b>api.github.com</b>.</p>
+  <div class="row">
+    <div class="field"><label>Токен GitHub</label><input type="password" id="ghToken" placeholder="github_pat_… или ghp_…" autocomplete="off"></div>
+    <div class="field"><label>Владелец репозитория</label><input id="ghOwner" placeholder="например, egorbagriy-design"></div>
+    <div class="field"><label>Имя репозитория</label><input id="ghRepo" placeholder="например, pp06-praktika-lspk"></div>
+  </div>
+  <div class="toolbar"><button class="primary" onclick="ghSaveSettings()">Сохранить настройки</button></div>
+  <div id="ghPanel"></div>
+  <div id="ghStatus" class="muted"></div>
+</section>
+
+<section class="box">
+  <h2>5. Контроль общей и дневной нагрузки</h2>
+  <div class="grid">
+    <div class="metric">Всего часов<strong id="metricTotal">—</strong></div>
+    <div class="metric">Назначено преподавателям<strong id="assigned">—</strong></div>
+    <div class="metric">Осталось распределить<strong id="unknown">—</strong></div>
+    <div class="metric">Состояние<strong id="state" style="font-size:18px">Черновик</strong></div>
+  </div>
+  <div id="capacitySummary"></div>
+</section>
+
+<section class="box">
+  <h2>6. Календарный график: преподаватели и часы по каждому дню</h2>
+  <div class="no-print toolbar">
+    <button class="alt" onclick="printSection('calendar')">Печать календарного графика</button>
+    <button class="alt" onclick="printSection('themes')">Печать тематического плана</button>
+    <button class="alt" onclick="printSection('teacherLoad')">Печать нагрузки преподавателей</button>
+  </div>
+  <div id="calendar" class="table-scroll"></div>
+</section>
+
+<section class="box">
+  <h2>7. Тематический план с часами каждого преподавателя</h2>
+  <p class="muted">Здесь можно вручную изменить количество часов каждого преподавателя по конкретным темам. После изменения нажмите «Применить распределение по темам». Система проверит сумму часов по темам, общую нагрузку каждого преподавателя и дневные лимиты.</p>
+  <div id="themePlan" class="table-scroll"></div>
+</section>
+
+<section class="box">
+  <h2>8. Детальная расстановка часов</h2>
+  <p class="muted">Назначения можно менять вручную. После правки система повторно проверит общий объём и максимальную дневную нагрузку.</p>
+  <div id="detail" class="table-scroll"></div>
+</section>
+<div id="printArea" class="hidden"></div>
+</main>
+<section class="box no-print"><h2>Учебный курс и зачёт</h2><p><a class="btn" href="course_teacher_demo.html">Открыть демонстрацию преподавателя →</a></p></section>
+
+<script src="pp-data.js"></script>
+<script src="teacher.js"></script>
+<script src="github-publish.js"></script>
+</body></html>
