@@ -68,6 +68,9 @@ function regApplyToData(c) {
   if (c.title) PP06_DATA.title = c.title;
   if (c.group) PP06_DATA.group = c.group;
   if (c.year) PP06_DATA.year = c.year;
+  if (c.specialty) PP06_DATA.specialty = c.specialty;
+  if (Array.isArray(c.competencies)) PP06_DATA.competencies = c.competencies;
+  if (c.practiceKind) PP06_DATA.practiceKind = c.practiceKind;
   if (Array.isArray(c.days)) PP06_DATA.days = c.days;
   if (Array.isArray(c.topics)) PP06_DATA.topics = c.topics;
   if (Array.isArray(c.slots)) PP06_DATA.slots = c.slots;
@@ -221,8 +224,8 @@ window.importPlan = async function (file) {
 };
 
 function regCancelChoice() {
-  if (!regCurrentId()) { alert('Сейчас используется встроенный график ПМ.06.'); return; }
-  if (!confirm('Сбросить выбор практики? Кабинет вернётся к встроенному графику ПМ.06.')) return;
+  if (!regCurrentId()) { alert('Сейчас используется встроенный график.'); return; }
+  if (!confirm('Сбросить выбор практики? Кабинет вернётся к встроенному графику.')) return;
   regDeactivate();
   location.reload();
 }

@@ -21,13 +21,62 @@ const PP06_oldInit=window.init;
 const PP06_oldSaveStudent=window.saveStudent;
 const PP06_oldImportStudent=window.importStudent;
 let activePreview=[];
+/* ---------- вид практики: производственная / учебная ---------- */
+const PRACTICE_CONFIG = {
+  production: {
+    kind: 'производственная',
+    kindDative: 'производственной',
+    titleDiary: 'ДНЕВНИК ПРОИЗВОДСТВЕННОЙ ПРАКТИКИ',
+    titleFinal: 'ИТОГОВЫЙ ОТЧЁТ ПО ПРОИЗВОДСТВЕННОЙ ПРАКТИКЕ',
+    titleAttest: 'АТТЕСТАЦИОННЫЙ ЛИСТ ПО ПРОИЗВОДСТВЕННОЙ ПРАКТИКЕ',
+    docs: [
+      ['diaryTitle','Титульный лист дневника'],
+      ['certificate','Справка'],
+      ['timesheet','Табель учёта'],
+      ['themes','Тематический план'],
+      ['attestation','Аттестационный лист'],
+      ['assessment','Оценочная ведомость'],
+      ['info','Информационная карта'],
+      ['reportsTitle','Титульный лист отчётов'],
+      ['daily','Отчёты за все дни практики'],
+      ['finalTitle','Титульный лист итогового отчёта'],
+      ['final','Итоговый отчёт'],
+      ['orgInfo','Информация об организации']
+    ],
+    titlePages: {diary:'diary.png', reports:'reports.png', final:'final.png'},
+    printLabels: ['Дневник','Справка','Табель','Тематический план','Аттестационный лист','Оценочная ведомость','Информационная карта','Отчёты','Отчёты за все дни','Итоговый отчёт','Итоговый отчёт','Информация об организации']
+  },
+  stud: {
+    kind: 'учебная',
+    kindDative: 'учебной',
+    titleDiary: 'ДНЕВНИК ПО УЧЕБНОЙ ПРАКТИКЕ',
+    titleFinal: 'ИТОГОВЫЙ ОТЧЁТ ПО УЧЕБНОЙ ПРАКТИКЕ',
+    titleAttest: 'АТТЕСТАЦИОННЫЙ ЛИСТ ПО УЧЕБНОЙ ПРАКТИКЕ',
+    docs: [
+      ['diaryTitle','Титульный лист дневника'],
+      ['attendance','Учёт прохождения учебной практики'],
+      ['themes','Тематический план'],
+      ['gradebook','Ведомость учёта выполнения практики'],
+      ['reportsTitle','Титульный лист отчётов'],
+      ['daily','Отчёты за все дни практики'],
+      ['finalTitle','Титульный лист итогового отчёта'],
+      ['final','Итоговый отчёт']
+    ],
+    titlePages: {diary:'diary.png', reports:'reports.png', final:'final.png'},
+    printLabels: ['Дневник','Учёт прохождения','Тематический план','Ведомость','Отчёты','Отчёты за все дни','Итоговый отчёт','Итоговый отчёт']
+  }
+};
+function getPracticeConfig(){
+  const t = st.practiceType==='stud' ? 'stud' : 'production';
+  return PRACTICE_CONFIG[t];
+}
 function getProjectObject(){let p=PROJECTS.find(x=>x.name===st.project);return p?.obj||(st.project?'проект «'+st.project+'»':'выбранную информационную систему')}
 function projectGoal(){return 'Получить практический опыт внедрения, сопровождения, проверки надёжности и документирования ' + getProjectObject() + ' в условиях производственной практики.'}
 function dayGoal(i){const tasks=dayTasks(i);let titles=tasks.map(t=>activeSchedule().topics[t.id].title);return (titles.length===1?titles[0]:'Выполнить этапы: '+titles.join('; '))+' применительно к проекту «'+(st.project||'тема не выбрана')+'».'}
 function dayObjectives(i){const tasks=dayTasks(i);let a=[];for(const t of tasks){const guide=topicGuide(t.id);a.push(guide[0]);a.push('Оформить результат: '+guide[1]);}a.push('Зафиксировать выполненные действия, созданные материалы и подтверждения в дневнике практики.');return [...new Set(a)]}
 function fillProjectSelector(){const sel=$('projectSelect');if(!sel)return;let chosen=PROJECTS.find(p=>p.name===st.project);sel.innerHTML='<option value="">— Выберите тему проекта —</option>'+PROJECTS.map((p,i)=>`<option value="${i}">${esc(p.name)}</option>`).join('')+`<option value="${PROJECT_OTHER}">Другая тема — введу свою</option>`;sel.value=chosen?String(PROJECTS.indexOf(chosen)):(st.project?PROJECT_OTHER:'');$('ownProjectWrap').classList.toggle('hidden',sel.value!==PROJECT_OTHER);$('project').value=st.project||'';$('projectHint').textContent=sel.value===PROJECT_OTHER?'Введите и сохраните свою тему. Она попадёт в цели, задания и документы.':sel.value===''?'Сначала выберите тему: цели и задачи затем сформируются автоматически.':'Проект выбран. Цели и задачи по каждому дню сформированы автоматически.'}
 function changeProjectSelection(){let v=$('projectSelect').value;st.project=v===PROJECT_OTHER?'':v===''?'':PROJECTS[Number(v)].name;$('project').value=st.project;saveStudent();fillProjectSelector();renderDays();}
-window.init=function(){PP06_oldInit();fillProjectSelector()};
+window.init=function(){PP06_oldInit();fillProjectSelector();renderDocButtons()};
 window.importStudent=async function(f){if(!f)return;await PP06_oldImportStudent(f);fillProjectSelector()};
 function pp06CompactPrintHTML(html,type){
  if(!['timesheet','themes'].includes(type))return html;
@@ -39,8 +88,8 @@ function pp06TitlePage(type){
  const fio=identity.fio;
  const group=identity.group;
  const safeFio=esc(fio), safeGroup=esc(group);
- const fitText=(text,maxWidth)=>{
-  const base=14,min=3.5;
+ const fitText=(text,maxWidth,base=14)=>{
+  const min=3.5;
   try{
    const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
    ctx.font=`${base*96/72}px "Times New Roman", Times, serif`;
@@ -50,22 +99,44 @@ function pp06TitlePage(type){
    return {size,force:(width*size/base)>maxWidth};
   }catch(e){return {size:base,force:false}}
  };
- const svgText=(x,y,text,anchor='start',maxWidth=240)=>{
+ const svgText=(x,y,text,anchor='start',maxWidth=240,opts={})=>{
   if(!text)return '';
-  const fit=fitText(text,maxWidth);
+  const base=opts.size||14,weight=opts.weight||'normal';
+  const fit=fitText(text,maxWidth,base);
   const squeeze=fit.force?` textLength="${maxWidth}" lengthAdjust="spacingAndGlyphs"`:'';
-  return `<text x="${x}" y="${y}" text-anchor="${anchor}" font-family="Times New Roman, Times, serif" font-size="${fit.size}" font-weight="normal" fill="#000"${squeeze}>${text}</text>`;
+  return `<text x="${x}" y="${y}" text-anchor="${anchor}" font-family="Times New Roman, Times, serif" font-size="${fit.size}" font-weight="${weight}" fill="#000"${squeeze}>${text}</text>`;
  };
+ /* Сканы титульных листов содержат напечатанный текст «ПМ.06 …», вид практики,
+    специальность и год. Белые плашки закрывают эти строки, а поверх них
+    печатается динамический текст из активной практики и её вида. */
+ const white=(x,y,w,h)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#fff"/>`;
+ const CX=318.6; // оптическая центровка строк исходных макетов
+ const kindUp=practiceKind().toUpperCase();
+ const mod=esc(pp06ModuleLabel());
+ const spec=esc(practiceSpecialty());
+ const yr=esc(practiceYear());
  let file='', overlays='';
  if(type==='diary'){
   file='title-pages/diary.png';
-  overlays=svgText(311.9,538.0,`Студента группы ${safeGroup} с/о`,'start',241)+svgText(311.9,554.1,safeFio,'start',241);
+  overlays=white(222,309.5,194,16)+svgText(CX,323,`по ${practiceKind()} практике`,'middle',186,{size:12})
+   +white(162,325.5,356,15)+svgText(CX,337.5,mod.toUpperCase(),'middle',348,{size:11})
+   +white(97,340,444,16.5)+svgText(CX,352.5,`специальность ${spec}`,'middle',436,{size:12});
+  overlays+=svgText(311.9,538.0,`Студента группы ${safeGroup} с/о`,'start',241)+svgText(311.9,554.1,safeFio,'start',241);
+  if(yr!=='2026')overlays+=white(301,759,36,14)+svgText(CX,770,yr,'middle',32,{size:11});
  }else if(type==='reports'){
   file='title-pages/reports.png';
-  overlays=svgText(285.0,392.2,`: ${safeFio}`,'start',295)+svgText(319.0,420.7,`${safeGroup} группа`,'middle',137);
+  overlays=white(147,263,343,18)+svgText(CX,277.5,`ОТЧЕТЫ ПО ${kindUp} ПРАКТИКЕ`,'middle',335,{size:13,weight:'bold'})
+   +white(161,289.5,315,16)+svgText(CX,301.5,mod,'middle',307,{size:12})
+   +white(97,437.5,443,16)+svgText(CX,449.5,`специальности ${spec}`,'middle',435,{size:12});
+  overlays+=svgText(285.0,392.2,`: ${safeFio}`,'start',295)+svgText(319.0,420.7,`${safeGroup} группа`,'middle',137);
+  if(yr!=='2026')overlays+=white(301,762,36,14)+svgText(CX,773.5,yr,'middle',32,{size:11});
  }else{
   file='title-pages/final.png';
-  overlays=svgText(285.0,342.9,`: ${safeFio}`,'start',295)+svgText(319.0,399.9,`${safeGroup} группа`,'middle',130.0);
+  overlays=white(110,238.5,417,19)+svgText(CX,253.5,`ИТОГОВЫЙ ОТЧЕТ ПО ${kindUp} ПРАКТИКЕ`,'middle',409,{size:13,weight:'bold'})
+   +white(128,265,387,15.5)+svgText(CX,276.5,mod.toUpperCase(),'middle',379,{size:11.5})
+   +white(97,416.5,443,16)+svgText(CX,428.5,`специальности ${spec}`,'middle',435,{size:12});
+  overlays+=svgText(285.0,342.9,`: ${safeFio}`,'start',295)+svgText(319.0,399.9,`${safeGroup} группа`,'middle',130.0);
+  if(yr!=='2026')overlays+=white(301,760,36,14)+svgText(CX,772,yr,'middle',32,{size:11});
  }
  const orgName=esc(String(st.orgSupervisor||'').trim());
  const collegeName=esc(String(st.collegeSupervisor||'').trim());
@@ -95,31 +166,63 @@ function replacePrintWithCapture(type){
  if(type==='reportsTitle')return pp06TitlePage('reports');
  if(type==='finalTitle')return pp06TitlePage('final');
  if(type==='workSchedule'){
-  /* В графике оставляем только две страницы самого графика.
-     Страницы с «представлением в приказ» и приказными распоряжениями исключены. */
-  return [1,2].map(i=>`<section class="box paper pp06-schedule-page"><img src="schedule-pages/page-${i}.png" alt="График производственной практики, страница ${i}"></section>`).join('');
+  return [1,2].map(i=>`<section class="box paper pp06-schedule-page"><img src="schedule-pages/page-${i}.png" alt="График практики, страница ${i}"></section>`).join('');
+ }
+ if(type==='attendance'){
+  return pp06AttendancePage();
+ }
+ if(type==='gradebook'){
+  return pp06GradebookPage();
  }
  const current=window.print,area=$('printArea');
  try{window.print=()=>{};PP06_printExisting(type);return pp06CompactPrintHTML(area.innerHTML,type)}
  finally{window.print=current;area.classList.add('hidden');document.querySelectorAll('main>.box').forEach(x=>{if(x.id!=='previewPanel')x.classList.remove('hidden')})}
 }
-const PRINT_TYPES=[
- ['diaryTitle','Титульный лист дневника'],
- ['certificate','Справка'],
- ['timesheet','Табель учёта'],
- ['themes','Тематический план'],
- ['attestation','Аттестационный лист'],
- ['assessment','Оценочная ведомость'],
- ['info','Информационная карта'],
- ['reportsTitle','Титульный лист отчётов'],
- ['daily','Отчёты за все дни практики'],
- ['finalTitle','Титульный лист итогового отчёта'],
- ['final','Итоговый отчёт'],
- ['orgInfo','Информация об организации']
-];
+function pp06AttendancePage(){
+ const S=activeSchedule(),d=S.days||[],e=esc;
+ let rows=d.map((dd,i)=>{
+  const hrs=S.slots.filter(s=>s.day===i).length;
+  return `<tr><td>${i+1}</td><td>${date(dd.date)}</td><td>${hrs} ч.</td><td>___________</td></tr>`;
+ });
+ return `<section class="box paper"><h2>УЧЁТ ПРОХОЖДЕНИЯ ${practiceKind().toUpperCase()} ПРАКТИКИ</h2>
+ <p>Студент: <b>${esc(profileFio())}</b> · Группа: <b>${esc(profileGroup())}</b></p>
+ <table><thead><tr><th>№</th><th>Дата</th><th>Акад. часы</th><th>Отметка и подпись</th></tr></thead><tbody>${rows.join('')}</tbody></table>
+ <p>Итого: ${slots().length} часов. Период: ${d.length?date(d[0].date)+' — '+date(d.at(-1).date):'не указан'}</p></section>`;
+}
+function pp06GradebookPage(){
+ const S=activeSchedule(),e=esc;
+ let rows=(S.topics||[]).map((t,i)=>{
+  const hrs=t.hours||S.slots.filter(s=>s.topic===i).length;
+  return `<tr><td>${i+1}</td><td>${esc(t.title)}</td><td>${hrs} ч.</td><td>______</td></tr>`;
+ });
+ return `<section class="box paper"><h2>ВЕДОМОСТЬ УЧЁТА ВЫПОЛНЕНИЯ ${practiceKind().toUpperCase()} ПРАКТИКИ</h2>
+ <p>Студент: <b>${esc(profileFio())}</b> · Группа: <b>${esc(profileGroup())}</b></p>
+ <table><thead><tr><th>№</th><th>Виды работ и темы</th><th>Часы</th><th>Оценка</th></tr></thead><tbody>${rows.join('')}</tbody></table>
+ <p>Итого: ${slots().length} часов</p></section>`;
+}
+/* Набор документов зависит от вида практики (производственная / учебная). */
+function getDocList(){return getPracticeConfig().docs;}
+function setPracticeType(t){
+ t=(t==='stud')?'stud':'production';
+ st.practiceType=t;
+ localStorage.setItem(KEY,JSON.stringify(st));
+ renderDocButtons();
+ const cap=$('previewCaption');
+ if(cap&&!$('previewPanel').classList.contains('hidden'))previewAll();
+}
+function renderDocButtons(){
+ const box=$('docButtons');if(!box)return;
+ const docs=getDocList();
+ box.innerHTML=docs.map(([type,label])=>`<button onclick="printDoc('${type}')">${esc(label)}</button>`).join('')
+  +'<button class="alt" onclick="printDoc(\'workSchedule\')">Отдельно: график практики</button>';
+ const bp=$('btnTypeProduction'),bs=$('btnTypeStud');
+ const isStud=practiceType()==='stud';
+ if(bp){bp.className=isStud?'alt':'';bp.disabled=isStud;}
+ if(bs){bs.className=isStud?'':'alt';bs.disabled=!isStud;}
+}
 function previewDocument(type){showPreview([type]);}
-function previewAll(){showPreview(PRINT_TYPES.map(p=>p[0]));}
-function showPreview(types){activePreview=types.slice();const titles=Object.fromEntries(PRINT_TYPES);let h=types.map((type,i)=>`<div class="doc-preview-header"><b>${i+1}. ${esc(titles[type])}</b></div>`+replacePrintWithCapture(type)).join('');$('previewContent').innerHTML=h;$('previewCaption').textContent=types.length===1?titles[types[0]]:'Комплект из 12 разделов в заданном порядке; график практики в комплект не включён, отчёты — по одной форме на каждый день практики.';$('previewPanel').classList.remove('hidden');$('previewPanel').scrollIntoView({behavior:'smooth',block:'start'});}
+function previewAll(){showPreview(getDocList().map(p=>p[0]));}
+function showPreview(types){activePreview=types.slice();const titles=Object.fromEntries(getDocList());let h=types.map((type,i)=>`<div class="doc-preview-header"><b>${i+1}. ${esc(titles[type]||type)}</b></div>`+replacePrintWithCapture(type)).join('');$('previewContent').innerHTML=h;$('previewCaption').textContent=types.length===1?(titles[types[0]]||types[0]):`Комплект из ${types.length} документов (${practiceKind()} практика); график практики в комплект не включён, отчёты — по одной форме на каждый день практики.`;$('previewPanel').classList.remove('hidden');$('previewPanel').scrollIntoView({behavior:'smooth',block:'start'});}
 function closePreview(){$('previewPanel').classList.add('hidden');}
 function printPreview(){if(!activePreview.length)return;$('printArea').innerHTML=$('previewContent').innerHTML;$('printArea').classList.remove('hidden');document.body.classList.add('printing-pp06');try{window.print()}finally{document.body.classList.remove('printing-pp06');$('printArea').classList.add('hidden')}}
 /* Все прежние кнопки «Печать» теперь показывают предварительный просмотр. */
