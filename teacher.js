@@ -62,7 +62,7 @@ function effectiveCap(t){return Math.max(0,Math.min(Number(t?.maxPerDay)||0,dail
 function persist(){localStorage.setItem(STORAGE,JSON.stringify({version:2,model,schedule}));}
 function invalidate(){model.approved=false;model.assignments=[];persist();stats();calendarUI();themeUI();detailUI();studentsUI();}
 function check(){
- const errors=[],people=teacherList(),total=totalHours(),sum=people.reduce((a,t)=>a+(Number(t.hours)||0),0);
+ const errors=[],warnings=[],people=teacherList(),total=totalHours(),sum=people.reduce((a,t)=>a+(Number(t.hours)||0),0);
  if(!schedule.slots.length)errors.push('В графике нет часовых слотов.');
  if(schedule.slots.some(s=>!schedule.days[s.day]||!schedule.topics[s.topic]))errors.push('В графике есть часы без корректной даты или темы.');
  if(model.teachers.some(t=>!String(t.name||'').trim()&&(Number(t.hours)||0)>0))errors.push('Указаны часы без ФИО преподавателя.');
@@ -76,6 +76,8 @@ function check(){
  if(dailyMin()>dailyMax())errors.push(`Минимум часов в день (${dailyMin()}) больше максимума (${dailyMax()}).`);
  const weekendWithHours=weekendDays().filter(x=>x.d.hours>0);
  if(weekendWithHours.length)errors.push(`Часы стоят в ${workDaysMode()==='5'?'субботу/воскресенье':'воскресенье'}: ${weekendWithHours.map(x=>fmtDate(x.d.date)+' ('+x.d.hours+' ч)').join(', ')}. Перенесите часы или измените режим рабочей недели.`);
+ const overDays=schedule.days.map((d,i)=>({d,i,h:schedule.slots.filter(s=>s.day===i).length})).filter(x=>x.h>dailyMax());
+ if(overDays.length)errors.push(`В эти дни запланировано больше ${dailyMax()} ч — физически распределить нечем: ${overDays.map(x=>fmtDate(x.d.date)+' ('+x.h+' ч)').join(', ')}. Уменьшите часы в этих днях (редактор строк графика) или поднимите «Максимум часов в день».`);
  if(model.assignments.length&&model.assignments.length!==total)errors.push('Количество назначений не совпадает с числом часов графика.');
  if(model.assignments.length===total){
   const counts={},daily={};model.assignments.forEach((n,i)=>{counts[n]=(counts[n]||0)+1;const di=schedule.slots[i].day;daily[n]??={};daily[n][di]=(daily[n][di]||0)+1});
@@ -181,8 +183,7 @@ function creditTeacherForDay(di){
  const name=assigned||(selected&&selected!=='auto'?selected:'');
  return {idx,name};
 }
-function teacherHoursByDay(di){
- const acc={};
+function teacherHoursByDay(di){ const acc={};
  schedule.slots.forEach((slot,i)=>{
   if(slot.day!==di||isDifferentiatedCredit(slot))return;
   const name=model.assignments[i]||'Не назначен';
@@ -194,10 +195,45 @@ function calendarUI(){
  $('calendar').innerHTML='<table><thead><tr><th>Дата</th><th>Всего часов</th><th>Темы / работы</th><th>Преподаватели и распределение часов</th></tr></thead><tbody>'+schedule.days.map((d,di)=>{
   const daySlots=schedule.slots.map((slot,i)=>({slot,i})).filter(x=>x.slot.day===di);
   const hours=daySlots.length,topics=dayTopics(di),owners=teacherHoursByDay(di),credit=creditTeacherForDay(di);
+  const over=hours>dailyMax(),under=dailyMin()>0&&hours<dailyMin();
+  const hoursCell=over?`<span class="danger"><b>${hours} ч</b> ⚠ больше максимума ${dailyMax()} ч</span>`:under?`<span style="color:#8a6d1a"><b>${hours} ч</b> ⚠ меньше минимума ${dailyMin()} ч</span>`:`${hours} ч`;
   const teacherLine=owners.map(([name,h])=>`<span class="day-teacher-inline"><b>${esc(name)}</b> — ${h} ч</span>`).join('; ');
   const creditLine=credit?`<div class="day-credit-line"><b>Дифференцированный зачёт принимает:</b> ${credit.name?`<b>${esc(credit.name)}</b>`:'<span class="day-credit-missing">не назначен — выберите ответственного за итоговый зачёт</span>'} <span class="day-credit-hours">(1 ч)</span></div>`:'';
-  return `<tr><td>${fmtDate(d.date)}</td><td>${hours} ч</td><td>${topics.map(t=>`${esc(schedule.topics[t.id]?.title||'Тема')} (${t.hours} ч)`).join('<hr>')}</td><td><div class="day-teacher-compact">${teacherLine||'—'}</div>${creditLine}</td></tr>`;
+  return `<tr><td>${fmtDate(d.date)}</td><td>${hoursCell}</td><td>${topics.map(t=>`${esc(schedule.topics[t.id]?.title||'Тема')} (${t.hours} ч)`).join('<hr>')}</td><td><div class="day-teacher-compact">${teacherLine||'—'}</div>${creditLine}</td></tr>`;
  }).join('')+'</tbody></table>';
+}
+/* Пересборка часов по дням: тот же объём и та же последовательность тем,
+   но в каждый рабочий день не больше «максимума» и не меньше «минимума» часов. */
+function rebuildDaysByLimits(){
+ if(!schedule.slots.length){$('importStatus').innerHTML='<span class="danger">Сначала загрузите график.</span>';return}
+ const total=schedule.slots.length,min=dailyMin()||1,max=dailyMax();
+ let dates=schedule.days.map(d=>d.date);
+ const start=$('scheduleStart').value,end=$('scheduleEnd').value;
+ if(start&&end&&start<=end){
+  const from=[];const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+  for(let d=new Date(start+'T00:00:00');d<=new Date(end+'T00:00:00');d.setDate(d.getDate()+1)){const s=iso(d);if(isWorkDay(s))from.push(s)}
+  if(from.length)dates=from;
+ }
+ const kMin=Math.ceil(total/max),kMax=Math.floor(total/min);
+ if(dates.length<kMin){$('importStatus').innerHTML=`<span class="danger">Недостаточно ${workDaysMode()==='5'?'рабочих':'календарных'} дней: нужно минимум ${kMin} (по ${max} ч/день), доступно ${dates.length}. Расширьте период или увеличьте максимум часов в день.</span>`;return}
+ const k=Math.min(dates.length,kMax);
+ const base=Math.floor(total/k),rem=total-base*k;
+ const perDay=Array.from({length:k},(_,i)=>base+(i<rem?1:0));
+ const ordered=schedule.slots.slice().sort((a,b)=>a.day-b.day||(a.order||0)-(b.order||0));
+ const newDays=[],newSlots=[];let pos=0;
+ for(let i=0;i<k;i++){
+  const date=dates[i];
+  newDays.push({date,hours:perDay[i]});
+  for(let h=0;h<perDay[i];h++){
+   const slot=ordered[pos++];
+   newSlots.push({day:i,date,order:h+1,topic:slot.topic});
+  }
+ }
+ schedule.days=newDays;schedule.slots=newSlots;
+ schedule.year=+newDays[0].date.slice(0,4);
+ model.assignments=[];model.approved=false;persist();
+ fillMetadata();teachersUI();stats();calendarUI();themeUI();detailUI();
+ $('importStatus').innerHTML=`<span class="ok">График пересобран: ${total} ч по ${k} ${workDaysMode()==='5'&&start?'рабочим ':''}дням (${perDay[0]}${rem&&base+1<=max?'–'+(base+1):''} ч/день, лимит ${min}–${max} ч). Последовательность тем сохранена. Рассчитайте распределение преподавателей заново.</span>`;
 }
 function themeUI(){
  const people=teacherList();
