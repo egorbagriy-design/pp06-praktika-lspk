@@ -3,7 +3,7 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const clone=x=>JSON.parse(JSON.stringify(x));
 let schedule={title:BASE.title,group:BASE.group,year:BASE.year,days:clone(BASE.days),topics:clone(BASE.topics),slots:clone(BASE.slots),source:BASE.source||'Встроенный график ПМ.06'};
-let model={teachers:[{name:'Багрий Е.Н.',hours:32,maxPerDay:6},{name:'',hours:0,maxPerDay:6},{name:'',hours:0,maxPerDay:6}],assignments:[],method:'balanced',examOwner:'auto',approved:false};
+let model={teachers:[{name:'Багрий Е.Н.',hours:32,maxPerDay:6},{name:'',hours:0,maxPerDay:6},{name:'',hours:0,maxPerDay:6}],assignments:[],method:'balanced',examOwner:'auto',approved:false,dailyMin:6,dailyMax:8,workDays:'5',students:[],attendance:{},grades:{}};
 let importedTables=[],importedFileName='',importedRows=[],assignmentRepairNotice='';
 try{
  const saved=JSON.parse(localStorage.getItem(STORAGE));
@@ -13,7 +13,26 @@ try{
   if(legacy&&legacy.version===1)model={...model,...legacy,teachers:(legacy.teachers||[]).map(t=>({...t,maxPerDay:Number(t.maxPerDay)||6}))};
  }
  model.teachers=(model.teachers||[]).map(t=>({...t,maxPerDay:Number(t.maxPerDay)||6}));
+ model.students=Array.isArray(model.students)?model.students.filter(x=>String(x||'').trim()):[];
+ model.attendance=model.attendance&&typeof model.attendance==='object'?model.attendance:{};
+ model.grades=model.grades&&typeof model.grades==='object'?model.grades:{};
 }catch(e){}
+
+/* Дневные лимиты и рабочие дни недели (глобальные настройки производственного процесса). */
+function dailyMin(){const n=Number(model.dailyMin);return Number.isFinite(n)&&n>0?n:0}
+function dailyMax(){const n=Number(model.dailyMax);return Number.isFinite(n)&&n>0?n:8}
+function workDaysMode(){return model.workDays==='6'?'6':'5'}
+function isWorkDay(dateStr){
+ const d=new Date(String(dateStr)+'T00:00:00');
+ if(Number.isNaN(d.getTime()))return true;
+ const dow=d.getDay(); // 0 — воскресенье, 6 — суббота
+ if(dow===0)return false;
+ if(dow===6)return workDaysMode()==='6';
+ return true;
+}
+function workDayName(dateStr){return ['воскресенье','понедельник','вторник','среда','четверг','пятница','суббота'][new Date(String(dateStr)+'T00:00:00').getDay()]||''}
+function weekendDays(){return schedule.days.map((d,i)=>({d,i})).filter(x=>!isWorkDay(x.d.date))}
+function rosterList(){return model.students.map((s,i)=>({name:String(s||'').trim(),i})).filter(s=>s.name)}
 
 function totalHours(){return schedule.slots.length}
 function fmtDate(s){const p=String(s).split('-');return p.length===3?`${p[2]}.${p[1]}.${p[0]}`:s}
@@ -38,8 +57,10 @@ function dateISO(v){
 }
 function scheduleDays(){return schedule.days}
 function teacherList(){return model.teachers.filter(t=>String(t.name||'').trim())}
+/* Фактический дневный потолок: личный лимит преподавателя, ограниченный общим максимумом. */
+function effectiveCap(t){return Math.max(0,Math.min(Number(t?.maxPerDay)||0,dailyMax()))}
 function persist(){localStorage.setItem(STORAGE,JSON.stringify({version:2,model,schedule}));}
-function invalidate(){model.approved=false;model.assignments=[];persist();stats();calendarUI();themeUI();detailUI();}
+function invalidate(){model.approved=false;model.assignments=[];persist();stats();calendarUI();themeUI();detailUI();studentsUI();}
 function check(){
  const errors=[],people=teacherList(),total=totalHours(),sum=people.reduce((a,t)=>a+(Number(t.hours)||0),0);
  if(!schedule.slots.length)errors.push('В графике нет часовых слотов.');
@@ -49,12 +70,16 @@ function check(){
  if(people.some(t=>!Number.isInteger(+t.maxPerDay)||+t.maxPerDay<1))errors.push('Максимальная дневная нагрузка должна быть не менее 1 часа.');
  if(new Set(people.map(t=>t.name.trim().toLowerCase())).size!==people.length)errors.push('ФИО преподавателей повторяются.');
  if(sum!==total)errors.push(`Сумма нагрузки преподавателей ${sum} ч, а объём графика ${total} ч.`);
- const totalCapacity=people.reduce((a,t)=>a+Math.min(+t.hours||0,(+t.maxPerDay||0)*schedule.days.length),0);
- if(totalCapacity<total)errors.push(`Суммарная вместимость по дневным лимитам — ${totalCapacity} ч, требуется ${total} ч.`);
+ const workDayCount=schedule.days.filter(d=>isWorkDay(d.date)).length||schedule.days.length;
+ const totalCapacity=people.reduce((a,t)=>a+Math.min(+t.hours||0,effectiveCap(t)*workDayCount),0);
+ if(totalCapacity<total)errors.push(`Суммарная вместимость по дневным лимитам (макс ${dailyMax()} ч/день, ${workDayCount} раб. дней) — ${totalCapacity} ч, требуется ${total} ч.`);
+ if(dailyMin()>dailyMax())errors.push(`Минимум часов в день (${dailyMin()}) больше максимума (${dailyMax()}).`);
+ const weekendWithHours=weekendDays().filter(x=>x.d.hours>0);
+ if(weekendWithHours.length)errors.push(`Часы стоят в ${workDaysMode()==='5'?'субботу/воскресенье':'воскресенье'}: ${weekendWithHours.map(x=>fmtDate(x.d.date)+' ('+x.d.hours+' ч)').join(', ')}. Перенесите часы или измените режим рабочей недели.`);
  if(model.assignments.length&&model.assignments.length!==total)errors.push('Количество назначений не совпадает с числом часов графика.');
  if(model.assignments.length===total){
   const counts={},daily={};model.assignments.forEach((n,i)=>{counts[n]=(counts[n]||0)+1;const di=schedule.slots[i].day;daily[n]??={};daily[n][di]=(daily[n][di]||0)+1});
-  people.forEach(t=>{if((counts[t.name]||0)!==+t.hours)errors.push(`Нагрузка ${t.name}: назначено ${counts[t.name]||0} из ${t.hours} ч.`);for(const [di,h] of Object.entries(daily[t.name]||{}))if(h>+t.maxPerDay)errors.push(`${t.name}: ${h} ч ${fmtDate(schedule.days[+di].date)}, лимит ${t.maxPerDay} ч/день.`)});
+  people.forEach(t=>{if((counts[t.name]||0)!==+t.hours)errors.push(`Нагрузка ${t.name}: назначено ${counts[t.name]||0} из ${t.hours} ч.`);for(const [di,h] of Object.entries(daily[t.name]||{}))if(h>effectiveCap(t))errors.push(`${t.name}: ${h} ч ${fmtDate(schedule.days[+di].date)}, лимит ${effectiveCap(t)} ч/день.`)});
   if(model.assignments.some(n=>!people.some(t=>t.name===n)))errors.push('Есть часы без действующего преподавателя.');
  }
  return {errors,total,sum,complete:!errors.length&&model.assignments.length===total};
@@ -69,11 +94,25 @@ function teachersUI(){
  $('examOwner').innerHTML=opts;$('examOwner').value=model.examOwner||'auto';$('method').value=model.method||'balanced';
 }
 function teacherEdit(i,k,v){model.teachers[i][k]=k==='name'?v:Number(v);invalidate();}
+function loadLimitsEdit(){
+ model.dailyMin=Math.max(1,Math.min(12,Number($('dailyMin').value)||1));
+ model.dailyMax=Math.max(1,Math.min(12,Number($('dailyMax').value)||8));
+ if(model.dailyMin>model.dailyMax)model.dailyMin=model.dailyMax;
+ model.workDays=$('workDays').value==='6'?'6':'5';
+ $('dailyMin').value=model.dailyMin;$('dailyMax').value=model.dailyMax;$('workDays').value=model.workDays;
+ invalidate();
+}
+function syncLoadLimits(){
+ if($('dailyMin'))$('dailyMin').value=dailyMin()||6;
+ if($('dailyMax'))$('dailyMax').value=dailyMax();
+ if($('workDays'))$('workDays').value=workDaysMode();
+}
 function addTeacher(){model.teachers.push({name:'',hours:0,maxPerDay:6});persist();teachersUI();stats();}
 function removeTeacher(i){model.teachers.splice(i,1);invalidate();teachersUI();}
 function save(){model.method=$('method').value;model.examOwner=$('examOwner').value;model.approved=false;persist();stats();$('notice').textContent='Черновик сохранён на этом компьютере.';}
 function stats(){
  const c=check(),total=c.total,assigned=c.sum;
+ if($('studentsSection')&&typeof studentsUI==='function')studentsUI();
  $('metricTotal').textContent=total+' ч';$('assigned').textContent=assigned+' ч';$('unknown').textContent=(total-assigned)+' ч';$('state').textContent=model.approved?'Утверждён':'Черновик';
  const errorList=c.errors.map(error=>`<li><b>${esc(error)}</b><br><span class="validation-advice">${esc(adviceForError(error))}</span></li>`).join('');
  const statusBody=c.errors.length?`<div class="validation-errors"><b>Нужно проверить настройки:</b><ul>${errorList}</ul></div>`:model.assignments.length===total?`<p class="ok">Распределение сформировано: ${total} ч. Можно проверить календарь и утвердить график.</p>`:`<p class="ok">Суммарная нагрузка соответствует графику (${total} ч).</p><div class="validation-next"><b>Следующий шаг:</b> нажмите «Рассчитать график преподавателей». Система распределит часы по дням с учётом общей нагрузки и дневного лимита каждого преподавателя.</div>`;
@@ -81,14 +120,14 @@ function stats(){
  $('publishBtn').disabled=!c.complete;
  $('capacitySummary').innerHTML='<table><thead><tr><th>Преподаватель</th><th>Всего назначено</th><th>Максимум в день</th><th>Использовано по дням</th></tr></thead><tbody>'+teacherList().map(t=>{
   let per={};model.assignments.forEach((n,i)=>{if(n===t.name){let d=schedule.slots[i].day;per[d]=(per[d]||0)+1}});
-  return `<tr><td>${esc(t.name)}</td><td>${t.hours} ч</td><td>${t.maxPerDay} ч</td><td>${Object.entries(per).map(([d,h])=>`${fmtDate(schedule.days[+d].date)} — ${h}/${t.maxPerDay} ч`).join('; ')||'—'}</td></tr>`
+  return `<tr><td>${esc(t.name)}</td><td>${t.hours} ч</td><td>${effectiveCap(t)} ч${effectiveCap(t)<+t.maxPerDay?` <small>(лимит ${t.maxPerDay} ограничен общим ${dailyMax()} ч)</small>`:''}</td><td>${Object.entries(per).map(([d,h])=>`${fmtDate(schedule.days[+d].date)} — ${h}/${effectiveCap(t)} ч`).join('; ')||'—'}</td></tr>`
  }).join('')+'</tbody></table>';
 }
 function maxFlow(dayCaps,people,lockedInfo){
  const nT=people.length,nD=schedule.days.length,source=0,tBase=1,dBase=tBase+nT,sink=dBase+nD,N=sink+1,g=Array.from({length:N},()=>[]);
  const add=(u,v,c)=>{const a={to:v,cap:c,rev:g[v].length},b={to:u,cap:0,rev:g[u].length};g[u].push(a);g[v].push(b)};
  people.forEach((t,i)=>add(source,tBase+i,+t.hours-(lockedInfo?.teacher===i?1:0)));
- people.forEach((t,i)=>schedule.days.forEach((d,j)=>add(tBase+i,dBase+j,Math.max(0,+t.maxPerDay-(lockedInfo?.day===j&&lockedInfo?.teacher===i?1:0)))));
+ people.forEach((t,i)=>schedule.days.forEach((d,j)=>add(tBase+i,dBase+j,Math.max(0,effectiveCap(t)-(lockedInfo?.day===j&&lockedInfo?.teacher===i?1:0)))));
  schedule.days.forEach((d,j)=>add(dBase+j,sink,dayCaps[j]-(lockedInfo?.day===j?1:0)));
  let flow=0;
  while(true){
@@ -113,7 +152,7 @@ function distribute(){
  if(model.examOwner!=='auto'){
   const ti=people.findIndex(t=>t.name===model.examOwner),last=schedule.slots.length-1,day=schedule.slots[last].day;
   if(ti<0){$('notice').textContent='Выбранный преподаватель не найден.';return}
-  if(+people[ti].hours<1||+people[ti].maxPerDay<1){$('notice').textContent='Для ответственного за зачёт не хватает общей или дневной нагрузки.';return}
+  if(+people[ti].hours<1||effectiveCap(people[ti])<1){$('notice').textContent='Для ответственного за зачёт не хватает общей или дневной нагрузки (проверьте «Максимум часов в день» преподавателя и общий максимум).';return}
   locked={teacher:ti,day};
  }
  const result=maxFlow(dayCaps,people,locked);
@@ -211,7 +250,7 @@ function applyTopicDistribution(){
   const source=0,tBase=1,dBase=tBase+people.length,sink=dBase+days.length,N=sink+1,g=Array.from({length:N},()=>[]);
   const add=(u,v,c)=>{const a={to:v,cap:c,rev:g[v].length},b={to:u,cap:0,rev:g[u].length};g[u].push(a);g[v].push(b)};
   people.forEach((person,pi)=>add(source,tBase+pi,quotas[pi]));
-  people.forEach((person,pi)=>days.forEach((di,dj)=>add(tBase+pi,dBase+dj,Math.max(0,Number(person.maxPerDay)-usedDaily[pi][di]-(hasCredit&&pi===creditPerson&&di===creditDay?1:0)))));
+  people.forEach((person,pi)=>days.forEach((di,dj)=>add(tBase+pi,dBase+dj,Math.max(0,effectiveCap(person)-usedDaily[pi][di]-(hasCredit&&pi===creditPerson&&di===creditDay?1:0)))));
   days.forEach((di,dj)=>add(dBase+dj,sink,idsByDay[di].length-(hasCredit&&di===creditDay?1:0)));
   let flow=0;
   while(true){
@@ -242,8 +281,7 @@ function applyTopicDistribution(){
  const result=check();
  $('notice').innerHTML=result.errors.length?`<div class="validation-errors">${result.errors.map(esc).join('<br>')}</div>`:'<span class="ok">Распределение по темам применено. Общая нагрузка и дневные лимиты проверены.</span>';
 }
-function detailUI(){
- if(model.assignments.length!==totalHours()){$('detail').innerHTML='<p class="muted">Сначала заполните нагрузку и рассчитайте распределение.</p>';return}
+function detailUI(){ if(model.assignments.length!==totalHours()){$('detail').innerHTML='<p class="muted">Сначала заполните нагрузку и рассчитайте распределение.</p>';return}
  $('detail').innerHTML='<table><thead><tr><th>№ часа</th><th>Дата</th><th>Тема / работа</th><th>Преподаватель</th></tr></thead><tbody>'+schedule.slots.map((s,i)=>`<tr><td>${i+1}</td><td>${fmtDate(s.date||schedule.days[s.day].date)}</td><td>${esc(schedule.topics[s.topic]?.title||'')}</td><td><select onchange="manual(${i},this.value)">${teacherList().map(t=>`<option value="${esc(t.name)}" ${model.assignments[i]===t.name?'selected':''}>${esc(t.name)}</option>`).join('')}</select></td></tr>`).join('')+'</tbody></table>';
 }
 function manual(i,name){
@@ -252,12 +290,12 @@ function manual(i,name){
  const totalWithout=model.assignments.reduce((n,x,j)=>n+(j!==i&&x===name?1:0),0);
  const dayWithout=model.assignments.reduce((n,x,j)=>n+(j!==i&&x===name&&schedule.slots[j].day===day?1:0),0);
  if(totalWithout>=+person.hours){$('notice').innerHTML='<span class="danger">Нельзя назначить: будет превышена общая нагрузка преподавателя '+esc(name)+'.</span>';detailUI();return}
- if(dayWithout>=+person.maxPerDay){$('notice').innerHTML='<span class="danger">Нельзя назначить: '+esc(name)+' уже достиг(ла) дневного лимита '+person.maxPerDay+' ч на '+fmtDate(schedule.days[day].date)+'.</span>';detailUI();return}
+ if(dayWithout>=effectiveCap(person)){$('notice').innerHTML='<span class="danger">Нельзя назначить: '+esc(name)+' уже достиг(ла) дневного лимита '+effectiveCap(person)+' ч на '+fmtDate(schedule.days[day].date)+'.</span>';detailUI();return}
  model.assignments[i]=name;model.approved=false;persist();stats();calendarUI();themeUI();detailUI();$('notice').textContent='Назначение изменено. Общий и дневной лимиты проверены.';
 }
 function buildConfig(approved){return {type:'PP06_CONFIG',version:1,approved,issuedAt:new Date().toISOString(),group:schedule.group,year:schedule.year,title:schedule.title,source:schedule.source,days:schedule.days,topics:schedule.topics,slots:schedule.slots,teachers:model.teachers,assignments:model.assignments,examOwner:model.assignments.at(-1)||null,totalHours:totalHours(),grading:'2–5',note:schedule.title}}
 function download(name,contents,mime='application/json;charset=utf-8'){const blob=new Blob([contents],{type:mime}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
-function exportConfig(approved){const c=check();if(approved&&!c.complete){$('notice').textContent='Нельзя утвердить: '+c.errors.join(' ');return}model.approved=!!approved;persist();stats();download(approved?'UTVERZHDENNYI_GRAFIK_PRAKTIKI.json':'CHERNOVIK_GRAFIKA_PRAKTIKI.json',JSON.stringify(buildConfig(approved),null,2));$('notice').textContent=approved?'Утверждённый график скачан. Студент импортирует его в свой кабинет.':'Черновик скачан.';if(approved){publishCurrentPractice(false)}}
+function exportConfig(approved){const c=check();if(approved&&!c.complete){$('notice').textContent='Нельзя утвердить: '+c.errors.join(' ');return}model.approved=!!approved;persist();stats();studentsUI();download(approved?'UTVERZHDENNYI_GRAFIK_PRAKTIKI.json':'CHERNOVIK_GRAFIKA_PRAKTIKI.json',JSON.stringify(buildConfig(approved),null,2));$('notice').textContent=approved?'Утверждённый график скачан. Студент импортирует его в свой кабинет.':'Черновик скачан.';if(approved){publishCurrentPractice(false)}}
 
 /* ---------- Публикация практик для студенческой версии ---------- */
 const PUB_KEY='pp06_publish_library_v1';
@@ -394,8 +432,7 @@ function applyManualDates(){
  const dates=[];const cur=new Date(start+'T00:00:00'),last=new Date(end+'T00:00:00');
  const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
  for(let d=new Date(cur);d<=last;d.setDate(d.getDate()+1)){
-  const dow=d.getDay();
-  if(!weekends&&(dow===0||dow===6))continue;
+  if(!weekends&&!isWorkDay(iso(d)))continue;
   dates.push(iso(d));
   if(dates.length>=schedule.days.length)break;
  }
@@ -472,7 +509,7 @@ function applyImportedSchedule(){
  teachersUI();stats();calendarUI();themeUI();detailUI();
  const entered=enteredBefore;if(entered&&entered!==slots.length)$('importStatus').innerHTML+=`<p class="danger">Внимание: введённый общий объём ${entered} ч не совпадает с извлечёнными ${slots.length} ч. Используется сумма строк графика.</p>`;
 }
-function restoreDefaultSchedule(){schedule={title:BASE.title,group:BASE.group,year:BASE.year,days:clone(BASE.days),topics:clone(BASE.topics),slots:clone(BASE.slots),source:BASE.source||'Встроенный график ПМ.06'};model.assignments=[];model.approved=false;persist();fillMetadata();teachersUI();stats();calendarUI();themeUI();detailUI();$('importStatus').textContent='Восстановлен встроенный график ПМ.06.'}
+function restoreDefaultSchedule(){schedule={title:BASE.title,group:BASE.group,year:BASE.year,days:clone(BASE.days),topics:clone(BASE.topics),slots:clone(BASE.slots),source:BASE.source||'Встроенный график ПМ.06'};model.assignments=[];model.approved=false;persist();fillMetadata();teachersUI();stats();calendarUI();themeUI();detailUI();studentsUI();$('importStatus').textContent='Восстановлен встроенный график ПМ.06.'}
 function exportScheduleTemplate(){
  const rows=[['Дата','Раздел','Тема / вид работ','Часы'],['01.12.2026','6.1.1','Пример темы 1',4],['01.12.2026','6.1.2','Пример темы 2',4],['02.12.2026','6.1.3','Пример темы 3',6]];
  download('Шаблон_графика_практики.csv','\ufeff'+rows.map(r=>r.map(x=>'"'+String(x).replaceAll('"','""')+'"').join(';')).join('\r\n'),'text/csv;charset=utf-8');
@@ -486,9 +523,166 @@ function printSection(which){
   out=`<h2>ТЕМАТИЧЕСКИЙ ПЛАН</h2><p>${esc(title)} · ${esc(group)} · ${total} часов</p>${$('themePlan').innerHTML}`;
  }else if(which==='teacherLoad'){
   out=`<h2>РАСПРЕДЕЛЕНИЕ ПЕДАГОГИЧЕСКОЙ НАГРУЗКИ</h2><p>${esc(title)} · ${esc(group)}</p>${$('capacitySummary').innerHTML}`;
+ }else if(which==='attendance'){
+  out=attendanceSheetHtml();
+ }else if(which==='gradebook'){
+  out=gradeSheetHtml();
+ }else if(which==='trackingAll'){
+  out=attendanceSheetHtml()+'</section><section class="box paper">'+gradeSheetHtml();
  }
  $('printArea').innerHTML='<section class="box paper pp06-global-print">'+out+'</section>';$('printArea').classList.remove('hidden');document.querySelectorAll('main>.box').forEach(e=>e.classList.add('hidden'));window.print();document.querySelectorAll('main>.box').forEach(e=>e.classList.remove('hidden'));$('printArea').classList.add('hidden');
 }
+/* ================= УЧЁТ ПРОХОЖДЕНИЯ ПРАКТИКИ (шаг 9) ================= */
+const ATT_MARKS=['П','Н','ОТ','']; /* клик по ячейке пролистывает: присутствовал → не пришёл → отпуск/болезнь → пусто */
+const GRADE_MARKS=['5','4','3','2','зачёт','незачёт',''];
+const attCls=m=>({'П':'p','Н':'n','ОТ':'o'}[m]||'');
+const grCls=g=>({'зачёт':'z','незачёт':'nz'}[g]||(g?String(g).slice(0,1).toLowerCase():''));
+function attKey(si,di){return si+'|'+di}
+function grKey(si,ti){return si+'|'+ti}
+function studentsEdit(v){model.students=v.split(/\r?\n/).map(x=>x.trim());persist();attendanceUI();gradeUI();studentTeachersUI()}
+function studentsSort(){
+ const area=$('studentsList');if(!area)return;
+ model.students=area.value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean).sort((a,b)=>a.localeCompare(b,'ru'));
+ area.value=model.students.join('\n');persist();attendanceUI();gradeUI();studentTeachersUI();
+}
+function clearAttendance(){if(!confirm('Сбросить все отметки посещаемости?'))return;model.attendance={};persist();attendanceUI()}
+function clearGrades(){if(!confirm('Сбросить все оценки ведомости?'))return;model.grades={};persist();gradeUI()}
+function cycleMark(obj,key,cycle){
+ const cur=obj[key]===undefined?0:Math.max(0,cycle.indexOf(obj[key]));
+ const next=cycle[(cur+1)%cycle.length];
+ if(next==='')delete obj[key];else obj[key]=next;
+ persist();
+}
+function toggleAttendance(si,di,el){cycleMark(model.attendance,attKey(si,di),ATT_MARKS);const m=model.attendance[attKey(si,di)]||'';el.textContent=m;el.className='att-cell'+(m?' att-'+attCls(m):'');summaryUI()}
+function toggleGrade(si,ti,el){cycleMark(model.grades,grKey(si,ti),GRADE_MARKS);const g=model.grades[grKey(si,ti)]||'';el.textContent=g;el.className='grade-cell'+(g?' grade-'+grCls(g):'');summaryUI()}
+function studentsUI(){
+ const lock=$('studentsLockNote'),body=$('studentsBody');
+ if(!lock||!body)return;
+ if(!model.approved){lock.classList.remove('hidden');body.classList.add('hidden');return}
+ lock.classList.add('hidden');body.classList.remove('hidden');
+ if($('studentsList')&&$('studentsList').value!==model.students.join('\n'))$('studentsList').value=model.students.join('\n');
+ attendanceUI();gradeUI();studentTeachersUI();summaryUI();
+}
+function attendanceUI(){
+ const host=$('attendancePlan');if(!host)return;
+ const roster=rosterList();
+ if(!roster.length){host.innerHTML='<p class="muted">Введите фамилии студентов в поле выше — таблица посещаемости появится автоматически.</p>';return}
+ const days=schedule.days.map((d,i)=>({d,i}));
+ const totals=roster.map(r=>{let p=0,n=0,o=0;days.forEach(({i})=>{const m=model.attendance[attKey(r.i,i)];if(m==='П')p++;else if(m==='Н')n++;else if(m==='ОТ')o++});return{p,n,o}});
+ host.innerHTML='<table><thead><tr><th>№</th><th>Студент</th>'+days.map(({d})=>`<th class="att-day" title="${workDayName(d.date)}">${fmtDate(d.date).slice(0,5)}<br><small>${['вс','пн','вт','ср','чт','пт','сб'][new Date(d.date+'T00:00:00').getDay()]}</small></th>`).join('')+'<th>Явка</th></tr></thead><tbody>'+
+  roster.map((r,ri)=>`<tr><td>${ri+1}</td><td class="att-name">${esc(r.name)}</td>`+days.map(({i})=>{
+   const m=model.attendance[attKey(r.i,i)]||'';
+   return `<td class="att-cell${m?' att-'+attCls(m):''}" onclick="toggleAttendance(${r.i},${i},this)" title="Клик — сменить отметку">${esc(m)}</td>`;  }).join('')+`<td><b>${totals[ri].p}/${days.length}</b>${totals[ri].n?` <span class="danger">прогулов ${totals[ri].n}</span>`:''}${totals[ri].o?` <small>отпуск ${totals[ri].o}</small>`:''}</td></tr>`).join('')+'</tbody></table>'+
+  '<p class="muted">Обозначения: <b>П</b> — присутствовал, <b>Н</b> — не пришёл, <b>ОТ</b> — отпуск/болезнь. Пустая ячейка ещё не проверена.</p>';
+}
+function gradeUI(){
+ const host=$('gradePlan');if(!host)return;
+ const roster=rosterList();
+ if(!roster.length){host.innerHTML='<p class="muted">Фамилии не внесены.</p>';return}
+ const topics=schedule.topics.map((t,i)=>({t,i}));
+ host.innerHTML='<div class="table-scroll"><table><thead><tr><th>№</th><th>Студент</th>'+topics.map(({t,i})=>`<th title="${esc(t.title)}">${i+1}. ${esc(t.title.length>42?t.title.slice(0,40)+'…':t.title)}<br><small>${schedule.slots.filter(s=>s.topic===i).length} ч</small></th>`).join('')+'<th>Итог</th></tr></thead><tbody>'+
+  roster.map((r,ri)=>{
+   let graded=0,fives=0,fours=0,threes=0,twos=0;
+   topics.forEach(({i})=>{const g=model.grades[grKey(r.i,i)];if(!g)return;graded++;if(g==='5')fives++;else if(g==='4')fours++;else if(g==='3')threes++;else if(g==='2')twos++});
+   const verdict=graded===topics.length?(twos?'есть «2»':'все темы оценены'):`оценено ${graded} из ${topics.length}`;
+   return `<tr><td>${ri+1}</td><td class="att-name">${esc(r.name)}</td>`+topics.map(({i})=>{
+    const g=model.grades[grKey(r.i,i)]||'';
+    return `<td class="grade-cell${g?' grade-'+grCls(g):''}" onclick="toggleGrade(${r.i},${i},this)" title="Клик — сменить оценку">${esc(g)}</td>`;
+
+   }).join('')+`<td><small>${esc(verdict)}</small></td></tr>`;
+  }).join('')+'</tbody></table></div>';
+}
+function studentTeachersUI(){
+ const host=$('studentTeachers');if(!host)return;
+ const people=teacherList();
+ if(!people.length){host.innerHTML='';return}
+ const per=people.map(t=>{
+  const days={};model.assignments.forEach((n,i)=>{if(n!==t.name)return;const d=schedule.slots[i].day;days[d]=(days[d]||0)+1});
+  return Object.entries(days).map(([d,h])=>`${fmtDate(schedule.days[+d].date)} — ${h}/${effectiveCap(t)} ч`).join('; ')||'—';
+ });
+ host.innerHTML='<table><thead><tr><th>Преподаватель</th><th>Всего</th><th>Макс. в день</th><th>По дням</th></tr></thead><tbody>'+
+  people.map((t,i)=>`<tr><td>${esc(t.name)}</td><td>${t.hours} ч</td><td>${effectiveCap(t)} ч</td><td>${per[i]}</td></tr>`).join('')+'</tbody></table>';
+}
+function summaryUI(){
+ const host=$('trackingSummary');if(!host)return;
+ const roster=rosterList(),days=schedule.days.length,topics=schedule.topics.length;
+ if(!roster.length||!days){host.textContent='';return}
+ let filled=0;roster.forEach(r=>{for(let di=0;di<days;di++)if(model.attendance[attKey(r.i,di)])filled++});
+ let gFilled=0;roster.forEach(r=>{for(let ti=0;ti<topics;ti++)if(model.grades[grKey(r.i,ti)])gFilled++});
+ host.textContent=`Студентов: ${roster.length} · Дней: ${days} · Тем: ${topics}. Посещаемость заполнена на ${filled} из ${roster.length*days}, ведомость — на ${gFilled} из ${roster.length*topics}.`;
+}
+function sheetHeader(){return `<h2>УЧЁТ ПРОХОЖДЕНИЯ ${practiceKindWord().toUpperCase()} ПРАКТИКИ</h2><p>${esc(schedule.title)} · ${esc(schedule.group)} · ${datesLabel()} · ${totalHours()} часов</p>`}
+function practiceKindWord(){return /учебн/i.test(schedule.title||'')?'учебной':'производственной'}
+function signatureLine(){
+ const names=teacherList().map(t=>t.name).join(', ');
+ return '<p>Подпись преподавателя: ___________________ / '+(names?esc(names):'_______________')+' /</p>';
+}
+function attendanceSheetHtml(){
+ const roster=rosterList();
+ if(!roster.length)return '<h2>ЛИСТ ПОСЕЩАЕМОСТИ</h2><p class="muted">Фамилии студентов не внесены.</p>';
+ const head=schedule.days.map(d=>'<th>'+fmtDate(d.date).slice(0,5)+'</th>').join('');
+ const body=roster.map((r,ri)=>{
+  const cells=schedule.days.map((_,di)=>'<td>'+esc(model.attendance[attKey(r.i,di)]||'')+'</td>').join('');
+  return '<tr><td>'+(ri+1)+'</td><td>'+esc(r.name)+'</td>'+cells+'</tr>';
+ }).join('');
+ return '<h2>ЛИСТ ПОСЕЩАЕМОСТИ</h2><p>'+esc(schedule.title)+' · '+esc(schedule.group)+' · '+datesLabel()+'</p><div class="table-scroll"><table><thead><tr><th>№</th><th>Студент</th>'+head+'</tr></thead><tbody>'+body+'</tbody></table></div>'+signatureLine();
+}
+function gradeSheetHtml(){
+ const roster=rosterList();
+ if(!roster.length)return '<h2>ВЕДОМОСТЬ УЧЁТА ВЫПОЛНЕНИЯ ТЕМ</h2><p class="muted">Фамилии студентов не внесены.</p>';
+ const head=schedule.topics.map((t,i)=>'<th>'+(i+1)+'. '+esc(t.title)+' ('+schedule.slots.filter(s=>s.topic===i).length+' ч)</th>').join('');
+ const body=roster.map((r,ri)=>{
+  const cells=schedule.topics.map((_,ti)=>'<td>'+esc(model.grades[grKey(r.i,ti)]||'')+'</td>').join('');
+  return '<tr><td>'+(ri+1)+'</td><td>'+esc(r.name)+'</td>'+cells+'</tr>';
+ }).join('');
+ return '<h2>ВЕДОМОСТЬ УЧЁТА ВЫПОЛНЕНИЯ ТЕМ ПРАКТИКИ</h2><p>'+esc(schedule.title)+' · '+esc(schedule.group)+' · '+totalHours()+' ч</p><div class="table-scroll"><table><thead><tr><th>№</th><th>Студент</th>'+head+'</tr></thead><tbody>'+body+'</tbody></table></div>'+signatureLine();
+}
+function csvEscape(v){return '"'+String(v??'').replaceAll('"','""')+'"'}
+function downloadAttendanceCSV(){
+ const roster=rosterList();
+ if(!roster.length){$('notice').textContent='Сначала внесите фамилии студентов.';return}
+ const rows=[['№','Студент',...schedule.days.map(d=>fmtDate(d.date)),'Явка (П)']];
+ roster.forEach((r,ri)=>{
+  let p=0;schedule.days.forEach((_,di)=>{if(model.attendance[attKey(r.i,di)]==='П')p++});
+  rows.push([ri+1,r.name,...schedule.days.map((_,di)=>model.attendance[attKey(r.i,di)]||''),p+'/'+schedule.days.length]);
+ });
+ download('Посещаемость_практики.csv','\ufeff'+rows.map(r=>r.map(csvEscape).join(';')).join('\r\n'),'text/csv;charset=utf-8');
+}
+function downloadGradesCSV(){
+ const roster=rosterList();
+ if(!roster.length){$('notice').textContent='Сначала внесите фамилии студентов.';return}
+ const rows=[['№','Студент',...schedule.topics.map((t,i)=>`${i+1}. ${t.title} (${schedule.slots.filter(s=>s.topic===i).length}ч)`),'Итог']];
+ roster.forEach((r,ri)=>{
+  const gs=schedule.topics.map((_,ti)=>model.grades[grKey(r.i,ti)]||'');
+  const num=gs.map(g=>+g).filter(n=>n>=2&&n<=5);
+  const avg=num.length?(num.reduce((a,b)=>a+b,0)/num.length).toFixed(2):'';
+  rows.push([ri+1,r.name,...gs,avg||'-']);
+ });
+ download('Ведомость_выполнения_тем.csv','\ufeff'+rows.map(r=>r.map(csvEscape).join(';')).join('\r\n'),'text/csv;charset=utf-8');
+}
+function downloadStudentsDoc(){
+ const roster=rosterList();
+ if(!roster.length){$('notice').textContent='Сначала внесите фамилии студентов.';return}
+ const html=`<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"><title>Учёт практики</title>
+ <style>@page{size:A4;margin:15mm 18mm}body{font-family:'Times New Roman',serif;font-size:12pt}h2{font-size:14pt;text-align:center}table{border-collapse:collapse;width:100%;font-size:9pt}th,td{border:1px solid #000;padding:2pt 3pt}th{background:#e9eef6;text-align:center}.landscape{page:A4 landscape}</style></head><body>
+ ${sheetHeader()}${attendanceSheetHtml().replace(/<h2>ЛИСТ ПОСЕЩАЕМОСТИ<\/h2>/,'<h2 class="landscape">ЛИСТ ПОСЕЩАЕМОСТИ</h2>')}
+ <br style="page-break-before:always">${gradeSheetHtml()}
+ </body></html>`;
+ const blob=new Blob(['\ufeff',html],{type:'application/msword;charset=utf-8'});
+ const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='Учёт_прохождения_практики.doc';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500);
+}
+function downloadTrackingJson(){
+ download('UCHET_PROHOZHDENIYA_PRAKTIKI.json',JSON.stringify({
+  type:'PP06_TRACKING',version:1,group:schedule.group,title:schedule.title,dates:datesLabel(),
+  students:rosterList().map(r=>r.name),
+  days:schedule.days.map(d=>d.date),
+  topics:schedule.topics.map((t,i)=>({n:i+1,title:t.title,hours:schedule.slots.filter(s=>s.topic===i).length})),
+  attendance:model.attendance,grades:model.grades,
+  teachers:teacherList().map(t=>({name:t.name,hours:t.hours,maxPerDay:effectiveCap(t)})),
+  exportedAt:new Date().toISOString()
+ },null,2));
+}
+
 function repairStaleAssignments(){
  if(!Array.isArray(model.assignments)||!model.assignments.length)return false;
  const valid=new Set(teacherList().map(t=>t.name.trim()));
@@ -530,7 +724,8 @@ function adviceForError(error){
 function initUI(){
  repairStaleAssignments();
  fillMetadata();$('scheduleTitle').value=schedule.title||'';$('scheduleGroup').value=schedule.group||'';
- $('method').value=model.method||'balanced';teachersUI();stats();calendarUI();themeUI();detailUI();publishUI();
+ syncLoadLimits();
+ $('method').value=model.method||'balanced';teachersUI();stats();calendarUI();themeUI();detailUI();publishUI();studentsUI();
  $('importStatus').textContent='Текущий источник: '+(schedule.source||'встроенный график')+'.';
 }
 initUI();

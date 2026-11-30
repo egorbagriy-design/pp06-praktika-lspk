@@ -368,3 +368,23 @@ body.printing-pp06 #printArea>.pp06-schedule-personal .pp06-schedule-overlay{pos
 .gh-links ul{margin:6px 0 0 18px;padding:0}
 .gh-links li{margin:3px 0;font-size:13px}
 .gh-links code{background:#eef2f8;padding:2px 6px;border-radius:5px;font-size:12px;user-select:all}
+
+/* Ведомости учёта прохождения практики в кабинете преподавателя */
+.att-cell,.grade-cell{cursor:pointer;text-align:center;min-width:34px;user-select:none;font-weight:700}
+.att-cell:hover,.grade-cell:hover{background:#eaf2fb;outline:2px solid #195eb3}
+.att-p{color:#216b49;background:#eafaf0}
+.att-n{color:#a43e37;background:#fdeeee}
+.att-o{color:#8a6d1a;background:#fff7e6}
+.grade-5{color:#216b49;background:#eafaf0}
+.grade-4{color:#1d5fa8;background:#eaf2fb}
+.grade-3{color:#8a6d1a;background:#fff7e6}
+.grade-2{color:#a43e37;background:#fdeeee}
+.grade-z,.grade-nz{color:#5c6b7a;background:#f1f5fb}
+.att-name{white-space:nowrap;font-weight:600}
+.att-day{font-size:11px;text-align:center;white-space:nowrap}
+#attendancePlan table,#gradePlan table{min-width:900px}
+#gradePlan th{font-size:11px}
+@media print{
+ #printArea .paper table{font-size:8pt}
+ #printArea .paper th,#printArea .paper td{padding:2pt 3pt}
+}

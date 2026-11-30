@@ -69,6 +69,12 @@
   <h2>2. Нагрузка преподавателей</h2>
   <p class="muted">Для каждого преподавателя укажите общее количество часов и максимально допустимое количество часов в один день. В один день могут вести занятия два, три или больше преподавателей: график покажет фамилию каждого и точное количество его часов. Алгоритм не превысит дневные лимиты и проверит выполнимость распределения.</p>
   <div id="teachers"></div>
+  <div class="row" style="margin-top:10px">
+    <div class="field"><label>Минимум часов в день</label><input id="dailyMin" type="number" min="1" max="12" step="1" onchange="loadLimitsEdit()"></div>
+    <div class="field"><label>Максимум часов в день</label><input id="dailyMax" type="number" min="1" max="12" step="1" onchange="loadLimitsEdit()"></div>
+    <div class="field"><label>Рабочая неделя</label><select id="workDays" onchange="loadLimitsEdit()"><option value="5">Понедельник — пятница (сб, вс — выходные)</option><option value="6">Понедельник — суббота (вс — выходной)</option></select></div>
+  </div>
+  <p class="muted">Дневная нагрузка преподавателя не превышает общий максимум часов в день; расчёт учитывает только рабочие дни выбранной недели. Часы, приходящиеся на выходные, блокируют утверждение графика.</p>
   <button class="alt" onclick="addTeacher()">+ Добавить преподавателя</button>
   <div id="status"></div>
 </section>
@@ -139,6 +145,34 @@
   <h2>8. Детальная расстановка часов</h2>
   <p class="muted">Назначения можно менять вручную. После правки система повторно проверит общий объём и максимальную дневную нагрузку.</p>
   <div id="detail" class="table-scroll"></div>
+</section>
+
+<section class="box no-print" id="studentsSection">
+  <h2>9. Учёт прохождения практики</h2>
+  <p class="muted" id="studentsLockNote">Фамилии студентов и ведомости откроются после утверждения графика (кнопка «Утвердить и экспортировать для студента»).</p>
+  <div id="studentsBody" class="hidden">
+    <div class="field"><label>Фамилии и инициалы студентов (одна строка — один студент)</label><textarea id="studentsList" rows="6" placeholder="Иванов И.И.&#10;Петров П.П.&#10;Сидорова А.В." oninput="studentsEdit(this.value)"></textarea></div>
+    <div class="toolbar">
+      <button class="alt" onclick="studentsSort()">Отсортировать по алфавиту</button>
+      <button class="alt" onclick="clearAttendance()">Сбросить посещаемость</button>
+      <button class="alt" onclick="clearGrades()">Сбросить оценки</button>
+    </div>
+    <div id="trackingSummary" class="muted"></div>
+    <h3>Лист посещаемости <small>(клик по ячейке: П присутствовал → Н не пришёл → ОТ отпуск/болезнь → пусто)</small></h3>
+    <div id="attendancePlan" class="table-scroll"></div>
+    <h3>Ведомость учёта выполнения тем <small>(клик по ячейке: 5 → 4 → 3 → 2 → зач → незач → пусто)</small></h3>
+    <div id="gradePlan" class="table-scroll"></div>
+    <h3>Распределение студентов по преподавателям</h3>
+    <div id="studentTeachers" class="table-scroll"></div>
+    <div class="toolbar">
+      <button onclick="printSection('attendance')">Печать листа посещаемости</button>
+      <button onclick="printSection('gradebook')">Печать ведомости</button>
+      <button class="alt" onclick="downloadAttendanceCSV()">Скачать CSV (посещаемость)</button>
+      <button class="alt" onclick="downloadGradesCSV()">Скачать CSV (ведомость)</button>
+      <button class="alt" onclick="downloadStudentsDoc()">Скачать Word (.doc)</button>
+      <button class="alt" onclick="downloadTrackingJson()">Скачать JSON (учёт)</button>
+    </div>
+  </div>
 </section>
 <div id="printArea" class="hidden"></div>
 </main>
