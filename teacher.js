@@ -3,7 +3,7 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const clone=x=>JSON.parse(JSON.stringify(x));
 let schedule={title:BASE.title,group:BASE.group,year:BASE.year,days:clone(BASE.days),topics:clone(BASE.topics),slots:clone(BASE.slots),source:BASE.source||'Встроенный график ПМ.06'};
-let model={teachers:[{name:'Багрий Е.Н.',hours:32,maxPerDay:6},{name:'',hours:0,maxPerDay:6},{name:'',hours:0,maxPerDay:6}],assignments:[],method:'balanced',examOwner:'auto',approved:false,dailyMin:6,dailyMax:8,workDays:'5',students:[],attendance:{},grades:{}};
+let model={teachers:[{name:'Багрий Е.Н.',hours:32,maxPerDay:6},{name:'',hours:0,maxPerDay:6},{name:'',hours:0,maxPerDay:6}],assignments:[],method:'balanced',examOwner:'auto',approved:false,dailyMin:6,dailyMax:8,workDays:'5',strictDayHours:true,students:[],attendance:{},grades:{}};
 let importedTables=[],importedFileName='',importedRows=[],assignmentRepairNotice='';
 try{
  const saved=JSON.parse(localStorage.getItem(STORAGE));
@@ -60,7 +60,9 @@ function teacherList(){return model.teachers.filter(t=>String(t.name||'').trim()
 /* Фактический дневный потолок: личный лимит преподавателя, ограниченный общим максимумом. */
 function effectiveCap(t){return Math.max(0,Math.min(Number(t?.maxPerDay)||0,dailyMax()))}
 function persist(){localStorage.setItem(STORAGE,JSON.stringify({version:2,model,schedule}));}
-function invalidate(){model.approved=false;model.assignments=[];persist();stats();calendarUI();themeUI();detailUI();studentsUI();}
+function invalidate(){model.approved=false;model.assignments=[];persist();stats();calendarUI();themeUI();detailUI();studentsUI();refreshPortalDocsPreview()}
+/* Предпросмотр документов портала обновляется только если он уже открыт. */
+function refreshPortalDocsPreview(){const host=$('portalDocsPreview');if(host&&host.innerHTML)previewPortalDocs()}
 function check(){
  const errors=[],warnings=[],people=teacherList(),total=totalHours(),sum=people.reduce((a,t)=>a+(Number(t.hours)||0),0);
  if(!schedule.slots.length)errors.push('В графике нет часовых слотов.');
@@ -77,7 +79,9 @@ function check(){
  const weekendWithHours=weekendDays().filter(x=>x.d.hours>0);
  if(weekendWithHours.length)errors.push(`Часы стоят в ${workDaysMode()==='5'?'субботу/воскресенье':'воскресенье'}: ${weekendWithHours.map(x=>fmtDate(x.d.date)+' ('+x.d.hours+' ч)').join(', ')}. Перенесите часы или измените режим рабочей недели.`);
  const overDays=schedule.days.map((d,i)=>({d,i,h:schedule.slots.filter(s=>s.day===i).length})).filter(x=>x.h>dailyMax());
- if(overDays.length)errors.push(`В эти дни запланировано больше ${dailyMax()} ч — физически распределить нечем: ${overDays.map(x=>fmtDate(x.d.date)+' ('+x.h+' ч)').join(', ')}. Уменьшите часы в этих днях (редактор строк графика) или поднимите «Максимум часов в день».`);
+ if(overDays.length)errors.push(`В эти дни запланировано больше ${dailyMax()} ч — физически распределить нечем: ${overDays.map(x=>fmtDate(x.d.date)+' ('+x.h+' ч)').join(', ')}. Система может пересобрать дни автоматически — нажмите «Пересобрать часы по лимитам».`);
+ const badDays=invalidDayHoursList();
+ if(badDays.length)errors.push(`В дне может быть только ${allowedDayHours().join(' или ')} ч. Сейчас в эти дни другое количество: ${badDays.map(x=>fmtDate(x.d.date)+' ('+x.h+' ч)').join(', ')}. Нажмите «Пересобрать часы по лимитам» — система сама разложит часы строго по ${allowedDayHours().join('/')}.`);
  if(model.assignments.length&&model.assignments.length!==total)errors.push('Количество назначений не совпадает с числом часов графика.');
  if(model.assignments.length===total){
   const counts={},daily={};model.assignments.forEach((n,i)=>{counts[n]=(counts[n]||0)+1;const di=schedule.slots[i].day;daily[n]??={};daily[n][di]=(daily[n][di]||0)+1});
@@ -101,13 +105,16 @@ function loadLimitsEdit(){
  model.dailyMax=Math.max(1,Math.min(12,Number($('dailyMax').value)||8));
  if(model.dailyMin>model.dailyMax)model.dailyMin=model.dailyMax;
  model.workDays=$('workDays').value==='6'?'6':'5';
+ model.strictDayHours=$('strictDayHours')?$('strictDayHours').checked:true;
  $('dailyMin').value=model.dailyMin;$('dailyMax').value=model.dailyMax;$('workDays').value=model.workDays;
+ if($('strictDayHours'))$('strictDayHours').checked=model.strictDayHours;
  invalidate();
 }
 function syncLoadLimits(){
  if($('dailyMin'))$('dailyMin').value=dailyMin()||6;
  if($('dailyMax'))$('dailyMax').value=dailyMax();
  if($('workDays'))$('workDays').value=workDaysMode();
+ if($('strictDayHours'))$('strictDayHours').checked=strictDayHours();
 }
 function addTeacher(){model.teachers.push({name:'',hours:0,maxPerDay:6});persist();teachersUI();stats();}
 function removeTeacher(i){model.teachers.splice(i,1);invalidate();teachersUI();}
@@ -145,9 +152,12 @@ function maxFlow(dayCaps,people,lockedInfo){
 }
 function distribute(){
  model.method=$('method').value;model.examOwner=$('examOwner').value;
+ /* Сначала система сама приводит дни к разрешённым часам (6/8), если режим строгих часов включён. */
+ const rebuilt=autoFixDayHours();
+ if(rebuilt){fillMetadata();calendarUI();themeUI();detailUI();assignmentRepairNotice='Дни с недопустимым количеством часов пересобраны автоматически: теперь в каждом дне только '+allowedDayHours().join(' или ')+' ч.';}
  const people=teacherList(),baseCheck=check();
  const errors=baseCheck.errors.filter(x=>!x.startsWith('Количество назначений')&&!x.startsWith('Нагрузка ')&&!x.startsWith('Есть часы'));
- if(errors.length){$('notice').textContent=errors.join(' ');return}
+ if(errors.length){$('notice').innerHTML='<div class="validation-errors"><b>Не удалось рассчитать график.</b><ul>'+errors.map(e=>'<li>'+esc(e)+'<br><span class="validation-advice">'+esc(adviceForError(e))+'</span></li>').join('')+'</ul></div>';return}
  if(!people.length){$('notice').textContent='Добавьте хотя бы одного преподавателя.';return}
  const dayCaps=schedule.days.map((d,i)=>schedule.slots.filter(s=>s.day===i).length);
  let locked=null;
@@ -195,45 +205,134 @@ function calendarUI(){
  $('calendar').innerHTML='<table><thead><tr><th>Дата</th><th>Всего часов</th><th>Темы / работы</th><th>Преподаватели и распределение часов</th></tr></thead><tbody>'+schedule.days.map((d,di)=>{
   const daySlots=schedule.slots.map((slot,i)=>({slot,i})).filter(x=>x.slot.day===di);
   const hours=daySlots.length,topics=dayTopics(di),owners=teacherHoursByDay(di),credit=creditTeacherForDay(di);
-  const over=hours>dailyMax(),under=dailyMin()>0&&hours<dailyMin();
-  const hoursCell=over?`<span class="danger"><b>${hours} ч</b> ⚠ больше максимума ${dailyMax()} ч</span>`:under?`<span style="color:#8a6d1a"><b>${hours} ч</b> ⚠ меньше минимума ${dailyMin()} ч</span>`:`${hours} ч`;
+  const allowed=allowedDayHours();
+  const over=hours>dailyMax();
+  const strictBad=strictDayHours()&&hours>0&&!allowed.includes(hours);
+  const under=!strictBad&&dailyMin()>0&&hours<dailyMin();
+  const hoursCell=over||strictBad?`<span class="danger"><b>${hours} ч</b> ⚠ в дне должно быть ${allowed.join(' или ')} ч</span>`:under?`<span style="color:#8a6d1a"><b>${hours} ч</b> ⚠ меньше минимума ${dailyMin()} ч</span>`:`${hours} ч`;
   const teacherLine=owners.map(([name,h])=>`<span class="day-teacher-inline"><b>${esc(name)}</b> — ${h} ч</span>`).join('; ');
   const creditLine=credit?`<div class="day-credit-line"><b>Дифференцированный зачёт принимает:</b> ${credit.name?`<b>${esc(credit.name)}</b>`:'<span class="day-credit-missing">не назначен — выберите ответственного за итоговый зачёт</span>'} <span class="day-credit-hours">(1 ч)</span></div>`:'';
   return `<tr><td>${fmtDate(d.date)}</td><td>${hoursCell}</td><td>${topics.map(t=>`${esc(schedule.topics[t.id]?.title||'Тема')} (${t.hours} ч)`).join('<hr>')}</td><td><div class="day-teacher-compact">${teacherLine||'—'}</div>${creditLine}</td></tr>`;
  }).join('')+'</tbody></table>';
 }
-/* Пересборка часов по дням: тот же объём и та же последовательность тем,
-   но в каждый рабочий день не больше «максимума» и не меньше «минимума» часов. */
-function rebuildDaysByLimits(){
- if(!schedule.slots.length){$('importStatus').innerHTML='<span class="danger">Сначала загрузите график.</span>';return}
- const total=schedule.slots.length,min=dailyMin()||1,max=dailyMax();
- let dates=schedule.days.map(d=>d.date);
- const start=$('scheduleStart').value,end=$('scheduleEnd').value;
- if(start&&end&&start<=end){
-  const from=[];const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
-  for(let d=new Date(start+'T00:00:00');d<=new Date(end+'T00:00:00');d.setDate(d.getDate()+1)){const s=iso(d);if(isWorkDay(s))from.push(s)}
-  if(from.length)dates=from;
+/* ============ СТРОГИЕ ДНЕВНЫЕ ЧАСЫ (только 6 или 8) ============ */
+/* Включённый режим означает: в рабочий день может стоять ровно «минимум»
+   или ровно «максимум» часов (по умолчанию 6 или 8). Третьих вариантов система
+   не допускает — дни с 7/9/11 ч автопересобираются, а не только подсвечиваются. */
+function strictDayHours(){return model.strictDayHours!==false}
+function allowedDayHours(){
+ const min=dailyMin(),max=dailyMax();
+ return min>0&&min!==max?[min,max]:[max];
+}
+function invalidDayHoursList(){
+ if(!strictDayHours())return[];
+ const allowed=allowedDayHours();
+ return schedule.days.map((d,i)=>({d,i,h:schedule.slots.filter(s=>s.day===i).length})).filter(x=>x.h>0&&!allowed.includes(x.h));
+}
+/* Точное решение a*max + b*min = total при a+b=k. 2a*? — перебор безопасен (k мал). */
+function findStrictCombo(total,min,max,k){
+ if(min===max)return total===max*k?{a:k,b:0}:null;
+ for(let a=0;a<=k;a++){
+  const b=k-a,hours=a*max+b*min;
+  if(hours===total)return{a,b};
+  if(hours>total)break;
  }
- const kMin=Math.ceil(total/max),kMax=Math.floor(total/min);
- if(dates.length<kMin){$('importStatus').innerHTML=`<span class="danger">Недостаточно ${workDaysMode()==='5'?'рабочих':'календарных'} дней: нужно минимум ${kMin} (по ${max} ч/день), доступно ${dates.length}. Расширьте период или увеличьте максимум часов в день.</span>`;return}
- const k=Math.min(dates.length,kMax);
- const base=Math.floor(total/k),rem=total-base*k;
- const perDay=Array.from({length:k},(_,i)=>base+(i<rem?1:0));
+ return null;
+}
+/* Календарные/рабочие даты для раскладки: период из формы, иначе текущие даты графика. */
+function candidateDates(){
+ const start=$('scheduleStart')?.value,end=$('scheduleEnd')?.value;
+ const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+ if(start&&end&&start<=end){
+  const from=[];
+  for(let d=new Date(start+'T00:00:00');d<=new Date(end+'T00:00:00');d.setDate(d.getDate()+1)){const s=iso(d);if(isWorkDay(s)||!strictDayHours())from.push(s)}
+  if(from.length)return from;
+ }
+ return schedule.days.map(d=>d.date);
+}
+/* Дополняет список дат рабочими днями по порядку — когда для строгой раскладки
+   не хватает дней в выбранном периоде. */
+function extendDates(dates,need){
+ const out=dates.slice();
+ if(out.length>=need)return out;
+ let cur=out.length?new Date(out[out.length-1]+'T00:00:00'):new Date();
+ const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+ let guard=0;
+ while(out.length<need&&guard++<400){
+  cur.setDate(cur.getDate()+1);
+  const s=iso(cur);
+  if(out.includes(s)||!isWorkDay(s))continue;
+  out.push(s);
+ }
+ return out;
+}
+/* Ядро автокоррекции: перекладывает общий объём по рабочим дням строго
+   на разрешённые значения (6/8), сохраняя порядок и состав тем. */
+function rebuildToStrictHours(dates,opts={}){
+ const total=schedule.slots.length,min=dailyMin(),max=dailyMax(),allowed=allowedDayHours();
+ const quiet=!!opts.quiet;
+ const say=(html)=>{if(!quiet&&$('importStatus'))$('importStatus').innerHTML=html};
+ if(!total){say('<span class="danger">В графике нет часов — пересобирать нечего.</span>');return false}
+ if(!dates.length){say('<span class="danger">Нет ни одной подходящей даты для пересборки. Укажите период (дата начала и окончания).</span>');return false}
+ let combo=null,k=0;
+ /* Ищем число дней k: сначала не больше имеющихся (чтобы не выйти за период),
+    двигаясь от наибольшего — так график остаётся максимально близким к исходному. */
+ const kMin=Math.max(1,Math.ceil(total/max)),kMax=Math.floor(total/min);
+ const pick=(from,to)=>{
+  for(let kk=from;kk>=to;kk--){
+   const c=findStrictCombo(total,min,max,kk);
+   if(c){combo=c;k=kk;return true}
+  }
+  return false;
+ };
+ const avail=Math.min(dates.length,kMax);
+ if(!pick(avail,kMin)){
+  /* Не хватает дней в выбранном периоде — подбираем больше дней, выходя за его конец. */
+  const extra=Math.min(kMax,dates.length+10);
+  for(let kk=Math.max(kMin,avail+1);kk<=extra;kk++){
+   const c=findStrictCombo(total,min,max,kk);
+   if(c){combo=c;k=kk;break}
+  }
+ }
+ if(!combo){
+  say(`<span class="danger">Общий объём ${total} ч нельзя разложить строго по ${allowed.join(' или ')} ч ни при каком числе дней. Измените «Минимум/Максимум часов в день» или общий объём графика: подходящие объёмы — ${allowed.map(h=>h*2).slice(0,3).join(', ')} и т.д.</span>`);
+  return false;
+ }
+ const datesUsed=extendDates(dates,k);
+ if(datesUsed.length<k){
+  say(`<span class="danger">Для раскладки ${total} ч по ${allowed.join('/')} ч нужно ${k} ${workDaysMode()==='5'?'рабочих ':''}дней, а после ${fmtDate(datesUsed.at(-1))} не удаётся их подобрать. Расширьте период или измените лимиты.</span>`);
+  return false;
+ }
+ const perDay=Array(k).fill(min);
+ if(combo.a>1){const step=(k-1)/(combo.a-1);for(let i=0;i<combo.a;i++)perDay[Math.round(i*step)]=max}
+ else if(combo.a===1)perDay[Math.floor(k/2)]=max;
  const ordered=schedule.slots.slice().sort((a,b)=>a.day-b.day||(a.order||0)-(b.order||0));
  const newDays=[],newSlots=[];let pos=0;
  for(let i=0;i<k;i++){
-  const date=dates[i];
+  const date=datesUsed[i];
   newDays.push({date,hours:perDay[i]});
-  for(let h=0;h<perDay[i];h++){
-   const slot=ordered[pos++];
-   newSlots.push({day:i,date,order:h+1,topic:slot.topic});
-  }
+  for(let h=0;h<perDay[i];h++){const slot=ordered[pos++];newSlots.push({day:i,date,order:h+1,topic:slot.topic})}
  }
  schedule.days=newDays;schedule.slots=newSlots;
  schedule.year=+newDays[0].date.slice(0,4);
  model.assignments=[];model.approved=false;persist();
- fillMetadata();teachersUI();stats();calendarUI();themeUI();detailUI();
- $('importStatus').innerHTML=`<span class="ok">График пересобран: ${total} ч по ${k} ${workDaysMode()==='5'&&start?'рабочим ':''}дням (${perDay[0]}${rem&&base+1<=max?'–'+(base+1):''} ч/день, лимит ${min}–${max} ч). Последовательность тем сохранена. Рассчитайте распределение преподавателей заново.</span>`;
+ if(!quiet){
+  const desc=combo.a===0?`${combo.b}×${min} ч`:combo.b===0?`${combo.a}×${max} ч`:`${combo.a}×${max} ч + ${combo.b}×${min} ч`;
+  fillMetadata();teachersUI();stats();calendarUI();themeUI();detailUI();studentsUI();
+  say(`<span class="ok">График пересобран автоматически: ${total} ч по ${k} ${workDaysMode()==='5'?'рабочим ':''}дням — ${desc}. Других вариантов часов в дне нет. Последовательность тем сохранена. Рассчитайте распределение преподавателей заново.</span>`);
+ }
+ return true;
+}
+function rebuildDaysByLimits(){
+ if(!schedule.slots.length){$('importStatus').innerHTML='<span class="danger">Сначала загрузите график.</span>';return}
+ rebuildToStrictHours(candidateDates());
+}
+/* Тихая автокоррекция — вызывается из импорта и расчёта, чтобы пользователь
+   не получал ошибку «распределить нечем» вместо готового графика. */
+function autoFixDayHours(){
+ if(!strictDayHours()||!schedule.slots.length)return false;
+ if(!invalidDayHoursList().length)return false;
+ return rebuildToStrictHours(candidateDates(),{quiet:true});
 }
 function themeUI(){
  const people=teacherList();
@@ -244,6 +343,9 @@ function themeUI(){
  }).join('')+'</tbody></table></div>';
 }
 function applyTopicDistribution(){
+ /* Дни с недопустимым числом часов (7/9/11) система чинит сама — иначе тема физически не влезет в лимит. */
+ const rebuiltDays=autoFixDayHours();
+ if(rebuiltDays){fillMetadata();calendarUI();detailUI();assignmentRepairNotice='Дни пересобраны автоматически: в каждом дне только '+allowedDayHours().join(' или ')+' ч. Распределение по темам применено к обновлённому календарю.'}
  const people=teacherList(),desired=schedule.topics.map((topic,ti)=>people.map((person,pi)=>Number($('topic_hours_'+ti+'_'+pi)?.value||0)));
  const topicSlots=schedule.topics.map((topic,ti)=>schedule.slots.map((slot,i)=>slot.topic===ti?i:-1).filter(i=>i>=0));
  for(let ti=0;ti<desired.length;ti++){
@@ -261,59 +363,91 @@ function applyTopicDistribution(){
  let creditTeacher='';
  if(creditIndex>=0){
   creditTeacher=model.examOwner&&model.examOwner!=='auto'?model.examOwner:String(model.assignments[creditIndex]||'').trim();
-  const pi=people.findIndex(person=>person.name===creditTeacher);
   const ti=schedule.slots[creditIndex].topic;
+  if(!creditTeacher){
+   /* После пересборки/импорта назначений ещё нет — берём преподавателя с наибольшей квотой по теме зачёта. */
+   let best=-1;
+   people.forEach((person,pi)=>{if(desired[ti][pi]>best)best=desired[ti][pi],creditTeacher=person.name});
+   if(creditTeacher)model.examOwner=creditTeacher,$('examOwner').value=creditTeacher;
+  }
+  const pi=people.findIndex(person=>person.name===creditTeacher);
   if(pi<0||desired[ti][pi]<1){
    $('notice').innerHTML='<div class="validation-errors"><b>Не назначен принимающий дифференцированный зачёт.</b><p>Выберите преподавателя в поле «Ответственный за итоговый зачёт» и укажите ему 1 час в строке темы «Дифференцированный зачёт».</p></div>';return;
   }
  }
- // Rebuild all hour assignments from topic-level quotas, respecting teacher daily caps.
+ /* Единая сеть: квоты по темам → (преподаватель, день) → день. Такой подход
+    позволяет перенести часы темы в другой день, если в одном дне дневной лимит
+    преподавателя физически не даёт разместить все часы темы. */
  const next=Array(totalHours()).fill('');
- const topicOrder=schedule.topics.map((topic,ti)=>ti).sort((a,b)=>{
-  const daysA=new Set(topicSlots[a].map(i=>schedule.slots[i].day)).size;
-  const daysB=new Set(topicSlots[b].map(i=>schedule.slots[i].day)).size;
-  return daysA-daysB||topicSlots[a].length-topicSlots[b].length;
- });
- const usedDaily=people.map(()=>Array(schedule.days.length).fill(0));
- for(const ti of topicOrder){
-  const idsByDay=schedule.days.map((day,di)=>topicSlots[ti].filter(i=>schedule.slots[i].day===di));
-  const hasCredit=creditIndex>=0&&schedule.slots[creditIndex].topic===ti;
-  const creditDay=hasCredit?schedule.slots[creditIndex].day:-1;
-  const creditPerson=hasCredit?people.findIndex(person=>person.name===creditTeacher):-1;
-  const quotas=desired[ti].slice();
-  if(hasCredit)quotas[creditPerson]--;
-  const days=schedule.days.map((day,di)=>di).filter(di=>idsByDay[di].length);
-  const source=0,tBase=1,dBase=tBase+people.length,sink=dBase+days.length,N=sink+1,g=Array.from({length:N},()=>[]);
-  const add=(u,v,c)=>{const a={to:v,cap:c,rev:g[v].length},b={to:u,cap:0,rev:g[u].length};g[u].push(a);g[v].push(b)};
-  people.forEach((person,pi)=>add(source,tBase+pi,quotas[pi]));
-  people.forEach((person,pi)=>days.forEach((di,dj)=>add(tBase+pi,dBase+dj,Math.max(0,effectiveCap(person)-usedDaily[pi][di]-(hasCredit&&pi===creditPerson&&di===creditDay?1:0)))));
-  days.forEach((di,dj)=>add(dBase+dj,sink,idsByDay[di].length-(hasCredit&&di===creditDay?1:0)));
-  let flow=0;
-  while(true){
-   const level=Array(N).fill(-1),queue=[source];level[source]=0;
-   for(let qi=0;qi<queue.length;qi++){const u=queue[qi];for(const e of g[u])if(e.cap>0&&level[e.to]<0){level[e.to]=level[u]+1;queue.push(e.to)}}
-   if(level[sink]<0)break;
-   const it=Array(N).fill(0);
-   function dfs(u,f){if(u===sink)return f;for(;it[u]<g[u].length;it[u]++){const e=g[u][it[u]];if(e.cap>0&&level[e.to]===level[u]+1){const sent=dfs(e.to,Math.min(f,e.cap));if(sent){e.cap-=sent;g[e.to][e.rev].cap+=sent;return sent}}}return 0}
-   let sent;while((sent=dfs(source,1e9))>0)flow+=sent;
+ const nP=people.length,nD=schedule.days.length,nT=schedule.topics.length;
+ const creditPi=creditIndex>=0?people.findIndex(person=>person.name===creditTeacher):-1;
+ const creditDay=creditIndex>=0?schedule.slots[creditIndex].day:-1;
+ const creditTopic=creditIndex>=0?schedule.slots[creditIndex].topic:-1;
+ const dayFree=Array(nD).fill(0),topicDayHours=Array.from({length:nT},()=>Array(nD).fill(0));
+ schedule.slots.forEach((s,i)=>{if(i!==creditIndex){dayFree[s.day]++;topicDayHours[s.topic][s.day]++}});
+ const source=0,ttBase=1,tdBase=ttBase+nT*nP,dBase=tdBase+nP*nD,sink=dBase+nD,N=sink+1;
+ const g=Array.from({length:N},()=>[]);
+ const add=(u,v,c)=>{const a={to:v,cap:c,rev:g[v].length},b={to:u,cap:0,rev:g[u].length};g[u].push(a);g[v].push(b);return g[u].length-1};
+ const ttEdge=[],tdEdge=Array.from({length:nP},()=>Array.from({length:nD},()=>({})));
+ for(let pi=0;pi<nP;pi++){
+  ttEdge[pi]=[];
+  for(let ti=0;ti<nT;ti++){
+   const cap=desired[ti][pi]-(creditIndex>=0&&ti===creditTopic&&pi===creditPi?1:0);
+   ttEdge[pi][ti]=add(source,ttBase+ti*nP+pi,Math.max(0,cap));
+   for(let di=0;di<nD;di++){
+    const cnt=topicDayHours[ti][di];
+    if(cnt>0)tdEdge[pi][di][ti]=add(ttBase+ti*nP+pi,tdBase+pi*nD+di,cnt);
+   }
   }
-  const required=topicSlots[ti].length-(hasCredit?1:0);
-  if(flow!==required){
-   $('notice').innerHTML=`<div class="validation-errors"><b>Не удалось разместить часы по теме «${esc(schedule.topics[ti].title)}» в календаре.</b><p>Проверьте дневные лимиты преподавателей. Возможно, по выбранной теме назначено слишком много часов одному преподавателю в один день.</p><p>Измените распределение по темам или увеличьте дневной максимум, затем повторите применение.</p></div>`;return;
+ }
+ for(let pi=0;pi<nP;pi++)for(let di=0;di<nD;di++){
+  const cap=Math.max(0,effectiveCap(people[pi])-(creditIndex>=0&&pi===creditPi&&di===creditDay?1:0));
+  if(cap>0)add(tdBase+pi*nD+di,dBase+di,Math.min(cap,dayFree[di]));
+ }
+ for(let di=0;di<nD;di++)if(dayFree[di]>0)add(dBase+di,sink,dayFree[di]);
+ let flow=0;
+ while(true){
+  const level=Array(N).fill(-1),queue=[source];level[source]=0;
+  for(let qi=0;qi<queue.length;qi++){const u=queue[qi];for(const e of g[u])if(e.cap>0&&level[e.to]<0){level[e.to]=level[u]+1;queue.push(e.to)}}
+  if(level[sink]<0)break;
+  const it=Array(N).fill(0);
+  function dfs(u,f){if(u===sink)return f;for(;it[u]<g[u].length;it[u]++){const e=g[u][it[u]];if(e.cap>0&&level[e.to]===level[u]+1){const sent=dfs(e.to,Math.min(f,e.cap));if(sent){e.cap-=sent;g[e.to][e.rev].cap+=sent;return sent}}}return 0}
+  let sent;while((sent=dfs(source,1e9))>0)flow+=sent;
+ }
+ const required=totalHours()-(creditIndex>=0?1:0);
+ if(flow!==required){
+  /* Находим темы, чьи квоты не удалось разместить, и объясняем причину. */
+  const stuck=[];
+  for(let ti=0;ti<nT;ti++){
+   let placed=0;
+   for(let pi=0;pi<nP;pi++){const e=g[source][ttEdge[pi][ti]];if(e)placed+=g[e.to][e.rev].cap}
+   const want=desired[ti].reduce((a,b)=>a+b,0)-(creditIndex>=0&&ti===creditTopic?1:0);
+   if(placed<want)stuck.push(`«${schedule.topics[ti].title}»: размещено ${placed} из ${want} ч`);
   }
-  if(hasCredit){next[creditIndex]=creditTeacher;usedDaily[creditPerson][creditDay]++}
-  days.forEach((di,dj)=>{
-   let pos=0;
-   people.forEach((person,pi)=>{
-    const edge=g[tBase+pi].find(e=>e.to===dBase+dj),count=edge?g[edge.to][edge.rev].cap:0;
-    for(let k=0;k<count;k++){const slotId=idsByDay[di].filter(i=>i!==creditIndex)[pos++];next[slotId]=person.name;usedDaily[pi][di]++}
-   });
+  $('notice').innerHTML=`<div class="validation-errors"><b>Квоты по темам не умещаются в календарь.</b>${stuck.length?'<ul>'+stuck.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':''}<p>Причина — дневные лимиты: ${allowedDayHours().join('/')} ч в день и максимум часов в день у преподавателя. Варианты решения:</p><ol><li>Уменьшите число часов одной темы в один день (часы темы перенесутся в соседние дни).</li><li>Увеличьте «Максимум часов в день» соответствующему преподавателю.</li><li>Нажмите «Пересобрать часы по лимитам» — система разложит общий объём заново по ${allowedDayHours().join('/')} ч в день.</li></ol></div>`;return;
+ }
+ if(creditIndex>=0)next[creditIndex]=creditTeacher;
+ for(let di=0;di<nD;di++){
+  const byTopic=new Map();
+  schedule.slots.forEach((s,i)=>{
+   if(s.day!==di||i===creditIndex)return;
+   if(!byTopic.has(s.topic))byTopic.set(s.topic,[]);
+   byTopic.get(s.topic).push(i);
   });
+  for(const [ti,ids] of byTopic){
+   let pos=0;
+   for(let pi=0;pi<nP&&pos<ids.length;pi++){
+    const eIdx=tdEdge[pi][di][ti];
+    if(eIdx===undefined)continue;
+    const e=g[ttBase+ti*nP+pi][eIdx],sentCount=g[e.to][e.rev].cap;
+    for(let k=0;k<sentCount&&pos<ids.length;k++)next[ids[pos++]]=people[pi].name;
+   }
+  }
  }
  if(next.some(name=>!name)){
   $('notice').innerHTML='<div class="validation-errors"><b>Не все часы удалось назначить.</b><p>Проверьте дневные лимиты и повторите распределение.</p></div>';return;
  }
- model.assignments=next;model.approved=false;persist();stats();calendarUI();themeUI();detailUI();
+ model.assignments=next;model.approved=false;persist();stats();calendarUI();themeUI();detailUI();refreshPortalDocsPreview();
  const result=check();
  $('notice').innerHTML=result.errors.length?`<div class="validation-errors">${result.errors.map(esc).join('<br>')}</div>`:'<span class="ok">Распределение по темам применено. Общая нагрузка и дневные лимиты проверены.</span>';
 }
@@ -540,8 +674,12 @@ function applyImportedSchedule(){
  const newDays=[...daysMap.values()].sort((a,b)=>a.date.localeCompare(b.date)),index=new Map(newDays.map((d,i)=>[d.date,i]));
  slots.forEach(s=>s.day=index.get(s.date));
  schedule={title:$('scheduleTitle').value.trim()||`График практики — ${importedFileName}`,group:$('scheduleGroup').value.trim()||'Группа не указана',year:+(($('scheduleStart').value||newDays[0].date).slice(0,4)),days:newDays,topics:newTopics,slots,source:importedFileName};
- model.assignments=[];model.approved=false;persist();fillMetadata();$('importMapping').classList.add('hidden');
- $('importStatus').innerHTML=`<span class="ok">График импортирован: ${schedule.days.length} дней, ${schedule.topics.length} тем, ${slots.length} часов.</span> Теперь задайте общую нагрузку и дневной максимум каждого преподавателя.`;
+ model.assignments=[];model.approved=false;
+ fillMetadata();
+ /* Файлы учебных графиков часто содержат 4/7/9/11 ч в день — система сразу приводит раскладку к 6/8. */
+ const fixedAfterImport=autoFixDayHours();
+ persist();$('importMapping').classList.add('hidden');
+ $('importStatus').innerHTML=`<span class="ok">График импортирован: ${schedule.days.length} дней, ${schedule.topics.length} тем, ${slots.length} часов.</span>${fixedAfterImport?` <b>Дни автоматически пересобраны строго по ${allowedDayHours().join(' или ')} ч.</b>`:''} Теперь задайте общую нагрузку и дневной максимум каждого преподавателя.`;
  teachersUI();stats();calendarUI();themeUI();detailUI();
  const entered=enteredBefore;if(entered&&entered!==slots.length)$('importStatus').innerHTML+=`<p class="danger">Внимание: введённый общий объём ${entered} ч не совпадает с извлечёнными ${slots.length} ч. Используется сумма строк графика.</p>`;
 }
@@ -598,6 +736,7 @@ function studentsUI(){
  lock.classList.add('hidden');body.classList.remove('hidden');
  if($('studentsList')&&$('studentsList').value!==model.students.join('\n'))$('studentsList').value=model.students.join('\n');
  attendanceUI();gradeUI();studentTeachersUI();summaryUI();
+ if($('portalDocsPreview')&&!$('portalDocsPreview').innerHTML)previewPortalDocs();
 }
 function attendanceUI(){
  const host=$('attendancePlan');if(!host)return;
@@ -717,6 +856,87 @@ function downloadTrackingJson(){
   teachers:teacherList().map(t=>({name:t.name,hours:t.hours,maxPerDay:effectiveCap(t)})),
   exportedAt:new Date().toISOString()
  },null,2));
+}
+/* ================= ДОКУМЕНТЫ В ФОРМАТЕ СТУДЕНЧЕСКОГО ПОРТАЛА =================
+   Три листа как в УП.ПМ.06 (index.html): «УЧЁТ ПРОХОЖДЕНИЯ…», «ТЕМАТИЧЕСКИЙ ПЛАН
+   И СОДЕРЖАНИЕ ПРАКТИКИ», «ВЕДОМОСТЬ УЧЁТА ВЫПОЛНЕНИЯ ПРАКТИКИ». Данные берутся
+   из графика и назначений: ответственный за день — преподаватель с наибольшим
+   числом часов в этот день, ответственный за тему — аналогично по теме. */
+function dayResponsible(di){
+ const acc={};
+ schedule.slots.forEach((s,i)=>{if(s.day!==di)return;const n=model.assignments[i]||'';if(n)acc[n]=(acc[n]||0)+1});
+ const best=Object.entries(acc).sort((a,b)=>b[1]-a[1])[0];
+ return best?best[0]:'';
+}
+function topicResponsible(ti){
+ const acc={};
+ schedule.slots.forEach((s,i)=>{if(s.topic!==ti)return;const n=model.assignments[i]||'';if(n)acc[n]=(acc[n]||0)+1});
+ const best=Object.entries(acc).sort((a,b)=>b[1]-a[1])[0];
+ return best?best[0]:'';
+}
+function topicDayLabels(ti){
+ const acc=new Map();
+ schedule.slots.forEach(s=>{if(s.topic!==ti)return;acc.set(s.date,(acc.get(s.date)||0)+1)});
+ return [...acc.entries()].sort((a,b)=>a[0].localeCompare(b[0]))
+  .map(([d,h])=>fmtDate(d).replace(/\.(\d{4})$/,'.$1')+' — '+h+' ч').join('; ');
+}
+function portalTable(headers,rows){return '<table><thead><tr>'+headers.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(c=>'<td>'+c+'</td>').join('')+'</tr>').join('')+'</tbody></table>'}
+function portalDocSheets(){
+ const total=totalHours(),roster=rosterList();
+ const studentLine=roster.length===1?esc(roster[0].name):'________________________';
+ const leaders=teacherList().map(t=>esc(t.name)).join('; ')||'_______________';
+ /* Лист 1 — учёт прохождения: строки по дням графика. */
+ const attRows=schedule.days.map((d,di)=>{
+  const hours=schedule.slots.filter(s=>s.day===di).length;
+  const resp=dayResponsible(di);
+  let mark='';
+  if(roster.length===1)mark=model.attendance[attKey(0,di)]||'';
+  return [di+1,esc(fmtDate(d.date)),hours,`<span class="responsible-name">${resp?esc(resp):'_______________'}</span> &nbsp; ${mark?esc(mark)+' ':'____________'}`];
+ });
+ const sheet1=`<h2>УЧЁТ ПРОХОЖДЕНИЯ ${practiceKindWord().toUpperCase()} ПРАКТИКИ</h2><p>Студент: ${studentLine} · Группа: ${esc(schedule.group||'________')}</p>`+
+  portalTable(['№','Дата','Акад. часы','Ответственный преподаватель / отметка и подпись'],attRows)+
+  `<p><b>Итого: ${total} академических часов.</b> Период практики: ${datesLabel()}.</p><p>Руководители: ${leaders} _________________</p>`;
+ /* Лист 2 — тематический план и содержание: строки по темам. */
+ const themeRows=schedule.topics.map((t,ti)=>{
+  const hours=schedule.slots.filter(s=>s.topic===ti).length;
+  return [ti+1,esc(t.title),hours,esc(topicDayLabels(ti))];
+ });
+ const credit=schedule.topics.some(t=>/дифференцированн[а-яё]*\s+зач[её]т/i.test(t.title||''));
+ const sheet2=`<h2>ТЕМАТИЧЕСКИЙ ПЛАН И СОДЕРЖАНИЕ ${practiceKindWord().toUpperCase()} ПРАКТИКИ</h2><p>ФИО: ${studentLine} · Группа: ${esc(schedule.group||'________')} · Проект: ${esc(schedule.title)}</p>`+
+  portalTable(['№','Тема задания','Часы','Дата'],themeRows)+
+  `<p><b>Всего: ${total} часов${credit?', включая дифференцированный зачёт — 1 час':''}.</b></p>`;
+ /* Лист 3 — ведомость учёта выполнения: оценки из model.grades, если задан один студент. */
+ const gradeRows=schedule.topics.map((t,ti)=>{
+  const hours=schedule.slots.filter(s=>s.topic===ti).length;
+  const resp=topicResponsible(ti);
+  const mark=roster.length===1?(model.grades[grKey(0,ti)]||'______'):'______';
+  return [ti+1,esc(t.title),hours,esc(mark),`<span class="responsible-name">${resp?esc(resp):'_______________'}</span> &nbsp; __________`];
+ });
+ const sheet3=`<h2>ВЕДОМОСТЬ УЧЁТА ВЫПОЛНЕНИЯ ${practiceKindWord().toUpperCase()} ПРАКТИКИ</h2><p>Студент: ${studentLine} · Группа: ${esc(schedule.group||'________')}</p>`+
+  portalTable(['№','Виды работ и темы','Часы','Оценка','Ответственный / подпись'],gradeRows)+
+  `<p>Дата: ${new Date().toLocaleDateString('ru-RU')} · Итоговая оценка: __________ · ${leaders} _____________</p>`;
+ return [sheet1,sheet2,sheet3];
+}
+function portalDocsHtml(){
+ return portalDocSheets().map((s,i)=>`<div class="doc-preview-header">Документ ${i+1} из 3</div><section class="box paper pp06-portal-doc">${s}</section>`).join('');
+}
+function previewPortalDocs(){
+ const host=$('portalDocsPreview');if(!host)return;
+ if(!schedule.slots.length){host.innerHTML='<p class="muted">Сначала загрузите график.</p>';return}
+ host.innerHTML=portalDocsHtml();
+}
+function printPortalDocs(){
+ $('printArea').innerHTML='<section class="box paper pp06-global-print pp06-portal-doc">'+portalDocSheets().map(s=>'</section><section class="box paper pp06-global-print pp06-portal-doc">'+s).join('')+'</section>';
+ $('printArea').classList.remove('hidden');document.querySelectorAll('main>.box').forEach(e=>e.classList.add('hidden'));window.print();document.querySelectorAll('main>.box').forEach(e=>e.classList.remove('hidden'));$('printArea').classList.add('hidden');
+}
+function downloadPortalDocsDoc(){
+ const sheets=portalDocSheets();
+ const html=`<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"><title>Документы практики</title>
+ <style>@page{size:A4;margin:14mm 15mm}body{font-family:'Times New Roman',serif;font-size:11pt;line-height:1.25}h2{font-size:14pt;text-align:center}table{border-collapse:collapse;width:100%;font-size:9.5pt}th,td{border:1px solid #000;padding:2pt 4pt;vertical-align:top}th{background:#f0f0f0;text-align:center}p{text-align:justify}</style></head><body>
+ ${sheets.join('<br style="page-break-before:always">')}
+ </body></html>`;
+ const blob=new Blob(['\ufeff',html],{type:'application/msword;charset=utf-8'});
+ const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='Документы_практики_'+(schedule.group||'группа').replace(/[^\p{L}\p{N}._-]+/gu,'_')+'.doc';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500);
 }
 
 function repairStaleAssignments(){

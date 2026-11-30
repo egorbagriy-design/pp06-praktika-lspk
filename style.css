@@ -388,3 +388,15 @@ body.printing-pp06 #printArea>.pp06-schedule-personal .pp06-schedule-overlay{pos
  #printArea .paper table{font-size:8pt}
  #printArea .paper th,#printArea .paper td{padding:2pt 3pt}
 }
+/* Документы в формате студенческого портала (секция 9 конфигуратора). */
+#portalDocsPreview>.paper{border:1px solid #d7e0ea;box-shadow:0 4px 16px #142a4312;margin-bottom:18px;padding:22px;border-radius:8px;overflow:auto}
+#portalDocsPreview .paper table{font-size:10.5pt}
+#portalDocsPreview .paper th,#portalDocsPreview .paper td{padding:4pt 6pt}
+.paper .responsible-name{font-weight:700}
+@media print{
+ #printArea .paper.pp06-portal-doc{break-after:page;page-break-after:always}
+ #printArea .paper.pp06-portal-doc:last-child{break-after:auto;page-break-after:auto}
+ #printArea .paper.pp06-portal-doc table{font-size:9.5pt}
+ #printArea .paper.pp06-portal-doc th,#printArea .paper.pp06-portal-doc td{border:1px solid #000;padding:2.5pt 4pt}
+ #printArea .doc-preview-header{display:none}
+}
