@@ -17,9 +17,19 @@ try{
 
 function totalHours(){return schedule.slots.length}
 function fmtDate(s){const p=String(s).split('-');return p.length===3?`${p[2]}.${p[1]}.${p[0]}`:s}
+function sanitizeYear(raw){
+ const ys=String(raw),y=+ys;
+ if(ys.length<=2)return y+2000;
+ if(y>=1990&&y<=2100)return y;
+ // «2630» из склеенных «26»+«30» или «202630» — пробуем обрезать до реалистичного года
+ const four=+ys.slice(0,4);if(four>=1990&&four<=2100)return four;
+ const two=+ys.slice(0,2)+2000;return two>=1990&&two<=2100?two:0;
+}
 function dateISO(v){
- const s=String(v||'').trim();let m=s.match(/(\d{1,2})[./-](\d{1,2})[./-](\d{2,4})/);
- if(m){let y=+m[3];if(y<100)y+=2000;return `${y}-${String(+m[2]).padStart(2,'0')}-${String(+m[1]).padStart(2,'0')}`}
+ const s=String(v||'').trim();
+ let m=s.match(/^\s*(\d{4})-(\d{1,2})-(\d{1,2})\s*/);if(m)return `${m[1]}-${String(+m[2]).padStart(2,'0')}-${String(+m[3]).padStart(2,'0')}`;
+ m=s.match(/(\d{1,2})[./-](\d{1,2})[./-](\d{2,6})/);
+ if(m){const y=sanitizeYear(m[3]),mo=+m[2],d=+m[1];if(y&&mo>=1&&mo<=12&&d>=1&&d<=31)return `${y}-${String(mo).padStart(2,'0')}-${String(d).padStart(2,'0')}`}
  m=s.match(/(\d{4})-(\d{1,2})-(\d{1,2})/);if(m)return `${m[1]}-${String(+m[2]).padStart(2,'0')}-${String(+m[3]).padStart(2,'0')}`;
  m=s.match(/(\d{1,2})\s+(января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря)\s+(\d{4})/i);
  if(m){const months=['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];return `${m[3]}-${String(months.indexOf(m[2].toLowerCase())+1).padStart(2,'0')}-${String(+m[1]).padStart(2,'0')}`}
@@ -142,13 +152,12 @@ function teacherHoursByDay(di){
  return Object.entries(acc).sort((a,b)=>a[0].localeCompare(b[0],'ru'));
 }
 function calendarUI(){
- $('calendar').innerHTML='<table><thead><tr><th>Дата</th><th>Всего часов</th><th>Темы / работы</th><th>Преподаватели и распределение часов</th><th>Лимит соблюдён</th></tr></thead><tbody>'+schedule.days.map((d,di)=>{
+ $('calendar').innerHTML='<table><thead><tr><th>Дата</th><th>Всего часов</th><th>Темы / работы</th><th>Преподаватели и распределение часов</th></tr></thead><tbody>'+schedule.days.map((d,di)=>{
   const daySlots=schedule.slots.map((slot,i)=>({slot,i})).filter(x=>x.slot.day===di);
   const hours=daySlots.length,topics=dayTopics(di),owners=teacherHoursByDay(di),credit=creditTeacherForDay(di);
-  const over=owners.some(([name,h])=>{let t=teacherList().find(x=>x.name===name);return t&&h>t.maxPerDay});
   const teacherLine=owners.map(([name,h])=>`<span class="day-teacher-inline"><b>${esc(name)}</b> — ${h} ч</span>`).join('; ');
   const creditLine=credit?`<div class="day-credit-line"><b>Дифференцированный зачёт принимает:</b> ${credit.name?`<b>${esc(credit.name)}</b>`:'<span class="day-credit-missing">не назначен — выберите ответственного за итоговый зачёт</span>'} <span class="day-credit-hours">(1 ч)</span></div>`:'';
-  return `<tr><td>${fmtDate(d.date)}</td><td>${hours} ч</td><td>${topics.map(t=>`${esc(schedule.topics[t.id]?.title||'Тема')} (${t.hours} ч)`).join('<hr>')}</td><td><div class="day-teacher-compact">${teacherLine||'—'}</div>${creditLine}</td><td>${over?'<span class="danger">Превышен</span>':'<span class="ok">В норме</span>'}</td></tr>`;
+  return `<tr><td>${fmtDate(d.date)}</td><td>${hours} ч</td><td>${topics.map(t=>`${esc(schedule.topics[t.id]?.title||'Тема')} (${t.hours} ч)`).join('<hr>')}</td><td><div class="day-teacher-compact">${teacherLine||'—'}</div>${creditLine}</td></tr>`;
  }).join('')+'</tbody></table>';
 }
 function themeUI(){
@@ -348,8 +357,8 @@ function setImportTable(tables,name){
  $('mapTopic').value=topic>=0?topic:guessLongestColumn(selected);
  $('mapHours').value=hours>=0?hours:guessNumericColumn(selected);
  $('mapSection').value=section;
- $('importPreview').innerHTML='<table><tbody>'+selected.slice(0,12).map(r=>'<tr>'+r.map(c=>`<td>${esc(c)}</td>`).join('')+'</tr>').join('')+'</tbody></table>';
- $('importMapping').classList.remove('hidden');$('importStatus').textContent=`Файл «${name}»: выбрана таблица с ${selected.length} строками. Проверьте соответствие столбцов и примените график.`;
+ editImportedRows(selected,[date,topic,hours,section].filter(x=>x>=0));
+ $('importStatus').textContent=`Файл «${name}»: выбрана таблица с ${selected.length} строками. Проверьте соответствие столбцов, при необходимости исправьте значения прямо в таблице и примените график.`;
 }
 function guessColumn(rows,re){for(let c=0;c<Math.max(...rows.map(r=>r.length));c++)if(rows.slice(0,12).some(r=>re.test(String(r[c]||''))))return c;return -1}
 function guessLongestColumn(rows){let max=Math.max(...rows.map(r=>r.length)),best=-1,score=-1;for(let c=0;c<max;c++){let s=rows.slice(0,15).reduce((a,r)=>a+String(r[c]||'').length,0);if(s>score){score=s;best=c}}return best}
@@ -372,6 +381,55 @@ function fillMetadata(){
  $('scheduleTitle').value=schedule.title||'';$('scheduleGroup').value=schedule.group||'';
  $('scheduleStart').value=schedule.days[0]?.date||'';$('scheduleEnd').value=schedule.days.at(-1)?.date||'';
  $('scheduleTotal').value=totalHours();
+}
+/* Ручной перенос графика на другие даты: дни сохраняют свою длительность,
+   даты берутся из указанного периода (по умолчанию — только рабочие дни). */
+function applyManualDates(){
+ if(!schedule.days.length){$('importStatus').innerHTML='<span class="danger">Сначала загрузите график — пока нет дней, которые можно перенести.</span>';return}
+ schedule.title=$('scheduleTitle').value.trim()||schedule.title;
+ schedule.group=$('scheduleGroup').value.trim()||schedule.group;
+ const start=$('scheduleStart').value,end=$('scheduleEnd').value,weekends=$('datesAllowWeekends')?.checked;
+ if(!start||!end){$('importStatus').innerHTML='<span class="danger">Укажите дату начала и дату окончания.</span>';return}
+ if(start>end){$('importStatus').innerHTML='<span class="danger">Дата окончания раньше даты начала.</span>';return}
+ const dates=[];const cur=new Date(start+'T00:00:00'),last=new Date(end+'T00:00:00');
+ const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+ for(let d=new Date(cur);d<=last;d.setDate(d.getDate()+1)){
+  const dow=d.getDay();
+  if(!weekends&&(dow===0||dow===6))continue;
+  dates.push(iso(d));
+  if(dates.length>=schedule.days.length)break;
+ }
+ if(dates.length!==schedule.days.length){
+  $('importStatus').innerHTML=`<span class="danger">В выбранном периоде ${dates.length} ${weekends?'календарных':'рабочих'} ${dates.length===1?'день':(dates.length<5?'дня':'дней')}, а в графике ${schedule.days.length}. Подберите период так, чтобы количество ${weekends?'дней':'рабочих дней'} совпадало, или включите перенос по всем календарным дням.</span>`;
+  return;
+ }
+ schedule.days.forEach((day,i)=>{day.date=dates[i]});
+ schedule.slots.forEach(slot=>{slot.date=schedule.days[slot.day]?.date||slot.date});
+ schedule.year=+start.slice(0,4);
+ model.assignments=[];model.approved=false;persist();
+ teachersUI();stats();calendarUI();themeUI();detailUI();
+ $('importStatus').innerHTML=`<span class="ok">Даты графика обновлены: ${fmtDate(dates[0])} — ${fmtDate(schedule.days.at(-1).date)} (${schedule.days.length} ${weekends?'календарных':'рабочих'} дней). Распределение преподавателей сброшено — рассчитайте его заново.</span>`;
+}
+function applyScheduleTotal(){
+ const want=+$('scheduleTotal').value;
+ if(!Number.isInteger(want)||want<1){$('importStatus').innerHTML='<span class="danger">Укажите общий объём целым числом часов (не меньше 1).</span>';return}
+ const rows=importedTables[0];
+ if(!rows||!rows.length){$('importStatus').innerHTML='<span class="danger">Сначала загрузите файл графика — затем можно будет скорректировать часы по строкам, чтобы сумма стала равна '+want+' ч.</span>';return}
+ const di=+$('mapDate').value,ti=+$('mapTopic').value,hi=+$('mapHours').value,si=+$('mapSection').value;
+ $('importStatus').innerHTML=`<span class="ok">Цель: ${want} ч. Исправьте числа в редактируемых ячейках часов так, чтобы их сумма стала ${want} ч, и нажмите «Использовать этот график».</span>`;
+ editImportedRows(rows,[di,ti,hi,si].filter(x=>Number.isInteger(x)&&x>=0));
+}
+/* Инлайн-редактор извлечённых строк: правка часов/тем прямо в предпросмотре. */
+function editImportedRows(rows,editCols){
+ const host=$('importPreview');
+ host.innerHTML='<table><tbody>'+rows.map((r,ri)=>'<tr>'+r.map((c,ci)=>editCols.includes(ci)
+  ?`<td><input class="import-cell" data-row="${ri}" data-col="${ci}" value="${esc(String(c??''))}"></td>`
+  :`<td>${esc(String(c??''))}</td>`).join('')+'</tr>').join('')+'</tbody></table>';
+ host.querySelectorAll('.import-cell').forEach(inp=>inp.addEventListener('change',()=>{
+  const table=importedTables[0];const row=+inp.dataset.row,col=+inp.dataset.col;
+  if(table&&table[row])table[row][col]=inp.value;
+ }));
+ $('importMapping').classList.remove('hidden');
 }
 function applyImportedSchedule(){
  const enteredBefore=+$('scheduleTotal').value;const rows=importedTables[0]||[],di=+$('mapDate').value,ti=+$('mapTopic').value,hi=+$('mapHours').value,si=+$('mapSection').value;

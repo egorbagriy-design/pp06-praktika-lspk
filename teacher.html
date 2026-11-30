@@ -40,6 +40,12 @@
     <div class="field"><label>Дата окончания</label><input id="scheduleEnd" type="date"></div>
     <div class="field"><label>Общий объём (часы)</label><input id="scheduleTotal" type="number" min="1" step="1"></div>
   </div>
+  <div class="row">
+    <button class="alt" onclick="applyManualDates()">Применить даты вручную</button>
+    <label class="pill"><input id="datesAllowWeekends" type="checkbox"> переносить по всем календарным дням (иначе — только рабочие)</label>
+    <button class="alt" onclick="applyScheduleTotal()">Скорректировать часы по строкам</button>
+  </div>
+  <p class="muted">«Применить даты вручную» перестраивает график на выбранный период (количество дней графика сохраняется). «Скорректировать часы» открывает редактор извлечённых строк, чтобы сумма часов совпала с общим объёмом.</p>
   <div id="importStatus" class="muted"></div>
   <div id="importMapping" class="hidden">
     <h3>Проверка распознанной таблицы</h3>
