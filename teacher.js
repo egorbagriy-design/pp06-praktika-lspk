@@ -884,7 +884,8 @@ function portalTable(headers,rows){return '<table><thead><tr>'+headers.map(h=>'<
 function portalDocSheets(){
  const total=totalHours(),roster=rosterList();
  const studentLine=roster.length===1?esc(roster[0].name):'________________________';
- const leaders=teacherList().map(t=>esc(t.name)).join('; ')||'_______________';
+ /* Каждый руководитель подписывает отдельно — строка с фамилией и местом для подписи. */
+ const leadersLines=teacherList().length?teacherList().map(t=>esc(t.name)+'&nbsp; _______________________________').join('<br>'):'_________________________&nbsp; _______________________________';
  /* Лист 1 — учёт прохождения: строки по дням графика. */
  const attRows=schedule.days.map((d,di)=>{
   const hours=schedule.slots.filter(s=>s.day===di).length;
@@ -895,7 +896,7 @@ function portalDocSheets(){
  });
  const sheet1=`<h2>УЧЁТ ПРОХОЖДЕНИЯ ${practiceKindWord().toUpperCase()} ПРАКТИКИ</h2><p>Студент: ${studentLine} · Группа: ${esc(schedule.group||'________')}</p>`+
   portalTable(['№','Дата','Акад. часы','Ответственный преподаватель / отметка и подпись'],attRows)+
-  `<p><b>Итого: ${total} академических часов.</b> Период практики: ${datesLabel()}.</p><p>Руководители: ${leaders} _________________</p>`;
+  `<p><b>Итого: ${total} академических часов.</b> Период практики: ${datesLabel()}.</p><p>Руководители практики:<br>${leadersLines}</p>`;
  /* Лист 2 — тематический план и содержание: строки по темам. */
  const themeRows=schedule.topics.map((t,ti)=>{
   const hours=schedule.slots.filter(s=>s.topic===ti).length;
@@ -905,17 +906,27 @@ function portalDocSheets(){
  const sheet2=`<h2>ТЕМАТИЧЕСКИЙ ПЛАН И СОДЕРЖАНИЕ ${practiceKindWord().toUpperCase()} ПРАКТИКИ</h2><p>ФИО: ${studentLine} · Группа: ${esc(schedule.group||'________')} · Проект: ${esc(schedule.title)}</p>`+
   portalTable(['№','Тема задания','Часы','Дата'],themeRows)+
   `<p><b>Всего: ${total} часов${credit?', включая дифференцированный зачёт — 1 час':''}.</b></p>`;
- /* Лист 3 — ведомость учёта выполнения: оценки из model.grades, если задан один студент. */
+ /* Лист 3 — ведомость учёта выполнения: ответственный — преподаватель,
+    принимающий дифференцированный зачёт (он выставляет итоговую оценку). */
+ const creditOwner=creditOwnerName();
  const gradeRows=schedule.topics.map((t,ti)=>{
   const hours=schedule.slots.filter(s=>s.topic===ti).length;
-  const resp=topicResponsible(ti);
   const mark=roster.length===1?(model.grades[grKey(0,ti)]||'______'):'______';
-  return [ti+1,esc(t.title),hours,esc(mark),`<span class="responsible-name">${resp?esc(resp):'_______________'}</span> &nbsp; __________`];
+  return [ti+1,esc(t.title),hours,esc(mark),`<span class="responsible-name">${creditOwner?esc(creditOwner):'_______________'}</span> &nbsp; __________`];
  });
  const sheet3=`<h2>ВЕДОМОСТЬ УЧЁТА ВЫПОЛНЕНИЯ ${practiceKindWord().toUpperCase()} ПРАКТИКИ</h2><p>Студент: ${studentLine} · Группа: ${esc(schedule.group||'________')}</p>`+
   portalTable(['№','Виды работ и темы','Часы','Оценка','Ответственный / подпись'],gradeRows)+
-  `<p>Дата: ${new Date().toLocaleDateString('ru-RU')} · Итоговая оценка: __________ · ${leaders} _____________</p>`;
+  `<p>Дата: ${new Date().toLocaleDateString('ru-RU')} · Итоговая оценка: __________</p><p>Преподаватель, принимающий дифференцированный зачёт: ${creditOwner?esc(creditOwner):'_________________________'}&nbsp; _______________________________</p>`;
  return [sheet1,sheet2,sheet3];
+}
+/* ФИО преподавателя, принимающего дифференцированный зачёт: выбор из формы,
+   затем фактическое назначение последнего часа графика. */
+function creditOwnerName(){
+ const selected=String(model.examOwner||'').trim();
+ if(selected&&selected!=='auto')return selected;
+ const last=schedule.slots.map((s,i)=>isDifferentiatedCredit(s)?i:-1).filter(i=>i>=0).pop();
+ if(last!==undefined){const n=String(model.assignments[last]||'').trim();if(n)return n}
+ return '';
 }
 function portalDocsHtml(){
  return portalDocSheets().map((s,i)=>`<div class="doc-preview-header">Документ ${i+1} из 3</div><section class="box paper pp06-portal-doc">${s}</section>`).join('');
@@ -925,9 +936,46 @@ function previewPortalDocs(){
  if(!schedule.slots.length){host.innerHTML='<p class="muted">Сначала загрузите график.</p>';return}
  host.innerHTML=portalDocsHtml();
 }
-function printPortalDocs(){
- $('printArea').innerHTML='<section class="box paper pp06-global-print pp06-portal-doc">'+portalDocSheets().map(s=>'</section><section class="box paper pp06-global-print pp06-portal-doc">'+s).join('')+'</section>';
- $('printArea').classList.remove('hidden');document.querySelectorAll('main>.box').forEach(e=>e.classList.add('hidden'));window.print();document.querySelectorAll('main>.box').forEach(e=>e.classList.remove('hidden'));$('printArea').classList.add('hidden');
+/* Печать/PDF в изолированном iframe: страница не перестраивается, а в диалоге
+   печати можно выбрать «Сохранить как PDF» — шрифты и Cyrillic сохраняются корректно. */
+function openPrintFrame(html){
+ const old=document.getElementById('portalPrintFrame');if(old)old.remove();
+ const fr=document.createElement('iframe');fr.id='portalPrintFrame';
+ fr.setAttribute('aria-hidden','true');
+ fr.style.cssText='position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
+ document.body.appendChild(fr);
+ const d=fr.contentDocument;d.open();d.write(html);d.close();
+ setTimeout(()=>{try{fr.contentWindow.focus();fr.contentWindow.print()}catch(e){$('notice').innerHTML='<span class="danger">Не удалось открыть окно печати: '+esc(e.message)+'</span>'}},400);
+}
+function printFrameCss(){return `@page{size:A4 portrait;margin:14mm 15mm}
+ @page landscape-sheet{size:A4 landscape;margin:10mm 12mm}
+ body{font:11pt/1.25 'Times New Roman',Times,serif;color:#000;margin:0}
+ .sheet{page-break-after:always;break-after:page}
+ .sheet:last-child{page-break-after:auto;break-after:auto}
+ .landscape{page:landscape-sheet}
+ h2{font-size:14pt;text-align:center;margin:0 0 10pt}
+ h3{font-size:12pt;margin:8pt 0 4pt}
+ p{margin:6pt 0;text-align:justify}
+ table{border-collapse:collapse;width:100%;font-size:9.5pt}
+ th,td{border:1px solid #000;padding:3pt 4pt;vertical-align:top}
+ th{background:#f0f0f0;text-align:center}
+ tr{break-inside:avoid}
+ .responsible-name{font-weight:700}`}
+function portalDocsFullHtml(){
+ return `<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>Документы практики</title><style>${printFrameCss()}</style></head><body>`+
+  portalDocSheets().map((s,i)=>`<section class="sheet${i>0?' landscape':''}">${s}</section>`).join('')+
+  '</body></html>';
+}
+function trackingDocsFullHtml(){
+ return `<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>Учёт прохождения практики</title><style>${printFrameCss()}</style></head><body>`+
+  `<section class="sheet landscape">${sheetHeader()}${attendanceSheetHtml()}</section>`+
+  `<section class="sheet landscape">${gradeSheetHtml()}</section></body></html>`;
+}
+function printPortalDocs(){openPrintFrame(portalDocsFullHtml());pdfHint()}
+function printPortalDocsPdf(){openPrintFrame(portalDocsFullHtml());pdfHint('Документы практики')}
+function printTrackingPdf(){openPrintFrame(trackingDocsFullHtml());pdfHint('Лист посещаемости и ведомость')}
+function pdfHint(what){
+ $('notice').innerHTML='<span class="ok">'+(what?esc(what):'Документы')+' — откроется окно печати. Чтобы получить PDF: в поле «Принтер» выберите <b>«Сохранить как PDF»</b> (или «Microsoft Print to PDF») и нажмите «Сохранить». Для обычной печати — выберите свой принтер.</span>';
 }
 function downloadPortalDocsDoc(){
  const sheets=portalDocSheets();

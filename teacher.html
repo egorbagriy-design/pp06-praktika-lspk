@@ -155,6 +155,7 @@
   <div class="toolbar">
     <button onclick="previewPortalDocs()">Предпросмотр документов</button>
     <button class="alt" onclick="printPortalDocs()">Печать</button>
+    <button class="alt" onclick="printPortalDocsPdf()">Сохранить в PDF</button>
     <button class="alt" onclick="downloadPortalDocsDoc()">Скачать Word (.doc)</button>
   </div>
   <div id="portalDocsPreview"></div>
@@ -177,14 +178,14 @@
     <div id="gradePlan" class="table-scroll"></div>
     <h3>Распределение студентов по преподавателям</h3>
     <div id="studentTeachers" class="table-scroll"></div>
-    <div class="toolbar">
-      <button onclick="printSection('attendance')">Печать листа посещаемости</button>
-      <button onclick="printSection('gradebook')">Печать ведомости</button>
-      <button class="alt" onclick="downloadAttendanceCSV()">Скачать CSV (посещаемость)</button>
-      <button class="alt" onclick="downloadGradesCSV()">Скачать CSV (ведомость)</button>
-      <button class="alt" onclick="downloadStudentsDoc()">Скачать Word (.doc)</button>
-      <button class="alt" onclick="downloadTrackingJson()">Скачать JSON (учёт)</button>
-    </div>
+    <div class="toolbar no-print">
+   <button onclick="printSection('attendance')">Печать листа посещаемости</button>
+   <button onclick="printSection('gradeSheet')">Печать ведомости</button>
+   <button onclick="printTrackingPdf()">Сохранить в PDF</button>
+   <button class="alt" onclick="downloadTrackingWord()">Скачать Word (.doc)</button>
+   <button class="alt" onclick="downloadTrackingCsv()">Скачать CSV (Excel)</button>
+   <button class="alt" onclick="downloadTrackingJson()">Скачать JSON</button>
+  </div>
   </div>
 </section>
 <div id="printArea" class="hidden"></div>
