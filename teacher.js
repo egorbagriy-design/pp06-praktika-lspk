@@ -548,7 +548,7 @@ function studentsSort(){
 function clearAttendance(){if(!confirm('Сбросить все отметки посещаемости?'))return;model.attendance={};persist();attendanceUI()}
 function clearGrades(){if(!confirm('Сбросить все оценки ведомости?'))return;model.grades={};persist();gradeUI()}
 function cycleMark(obj,key,cycle){
- const cur=obj[key]===undefined?0:Math.max(0,cycle.indexOf(obj[key]));
+ const cur=obj[key]===undefined?-1:cycle.indexOf(obj[key]);
  const next=cycle[(cur+1)%cycle.length];
  if(next==='')delete obj[key];else obj[key]=next;
  persist();
