@@ -863,6 +863,12 @@ function downloadTrackingJson(){
    из графика и назначений: ответственный за день — преподаватель с наибольшим
    числом часов в этот день, ответственный за тему — аналогично по теме. */
 function dayResponsible(di){
+ /* День с дифференцированным зачётом подписывает принимающий зачёт,
+    а не преподаватель с наибольшим числом часов в этом дне. */
+ if(schedule.slots.some((s,i)=>s.day===di&&isDifferentiatedCredit(s))){
+  const owner=creditOwnerName();
+  if(owner)return owner;
+ }
  const acc={};
  schedule.slots.forEach((s,i)=>{if(s.day!==di)return;const n=model.assignments[i]||'';if(n)acc[n]=(acc[n]||0)+1});
  const best=Object.entries(acc).sort((a,b)=>b[1]-a[1])[0];
@@ -906,13 +912,14 @@ function portalDocSheets(){
  const sheet2=`<h2>ТЕМАТИЧЕСКИЙ ПЛАН И СОДЕРЖАНИЕ ${practiceKindWord().toUpperCase()} ПРАКТИКИ</h2><p>ФИО: ${studentLine} · Группа: ${esc(schedule.group||'________')} · Проект: ${esc(schedule.title)}</p>`+
   portalTable(['№','Тема задания','Часы','Дата'],themeRows)+
   `<p><b>Всего: ${total} часов${credit?', включая дифференцированный зачёт — 1 час':''}.</b></p>`;
- /* Лист 3 — ведомость учёта выполнения: ответственный — преподаватель,
-    принимающий дифференцированный зачёт (он выставляет итоговую оценку). */
+ /* Лист 3 — ведомость учёта выполнения: ответственный по теме берётся из дней
+    (как распределено фактически), а внизу подписывает принимающий зачёт. */
  const creditOwner=creditOwnerName();
  const gradeRows=schedule.topics.map((t,ti)=>{
   const hours=schedule.slots.filter(s=>s.topic===ti).length;
+  const resp=topicResponsible(ti);
   const mark=roster.length===1?(model.grades[grKey(0,ti)]||'______'):'______';
-  return [ti+1,esc(t.title),hours,esc(mark),`<span class="responsible-name">${creditOwner?esc(creditOwner):'_______________'}</span> &nbsp; __________`];
+  return [ti+1,esc(t.title),hours,esc(mark),`<span class="responsible-name">${resp?esc(resp):'_______________'}</span> &nbsp; __________`];
  });
  const sheet3=`<h2>ВЕДОМОСТЬ УЧЁТА ВЫПОЛНЕНИЯ ${practiceKindWord().toUpperCase()} ПРАКТИКИ</h2><p>Студент: ${studentLine} · Группа: ${esc(schedule.group||'________')}</p>`+
   portalTable(['№','Виды работ и темы','Часы','Оценка','Ответственный / подпись'],gradeRows)+
