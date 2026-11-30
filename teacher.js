@@ -1000,7 +1000,12 @@ function topicLabel(ti){
  }
  return raw;
 }
-function portalTable(headers,rows){return '<table><thead><tr>'+headers.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(c=>'<td>'+c+'</td>').join('')+'</tr>').join('')+'</tbody></table>'}
+/* Таблица с явными ширинами колонок: фиксированная раскладка не даёт
+   длинным названиям тем «съедать» столбцы с часами и датами. */
+function portalTable(headers,rows,widths){
+ const cols=(widths&&widths.length===headers.length?widths:headers.map(()=>Math.round(100/headers.length)));
+ return '<table><colgroup>'+cols.map(w=>`<col style="width:${w}%">`).join('')+'</colgroup><thead><tr>'+headers.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(c=>'<td>'+c+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
+}
 function portalDocSheets(){
  const total=totalHours(),roster=rosterList();
  const studentLine=roster.length===1?esc(roster[0].name):'________________________';
@@ -1015,7 +1020,7 @@ function portalDocSheets(){
   return [di+1,esc(fmtDate(d.date)),hours,`<span class="responsible-name">${resp?esc(resp):'_______________'}</span> &nbsp; ${mark?esc(mark)+' ':'____________'}`];
  });
  const sheet1=`<h2>УЧЁТ ПРОХОЖДЕНИЯ ${practiceKindWord().toUpperCase()} ПРАКТИКИ</h2><p>Студент: ${studentLine} · Группа: ${esc(schedule.group||'________')}</p>`+
-  portalTable(['№','Дата','Акад. часы','Ответственный преподаватель / отметка и подпись'],attRows)+
+  portalTable(['№','Дата','Акад. часы','Ответственный преподаватель / отметка и подпись'],attRows,[4,11,9,76])+
   `<p><b>Итого: ${total} академических часов.</b> Период практики: ${datesLabel()}.</p><p>Руководители практики:<br>${leadersLines}</p>`;
  /* Лист 2 — тематический план и содержание: строки по темам. */
  const themeRows=schedule.topics.map((t,ti)=>{
@@ -1024,7 +1029,7 @@ function portalDocSheets(){
  });
  const credit=schedule.topics.some(t=>/дифференцированн[а-яё]*\s+зач[её]т/i.test(t.title||''));
  const sheet2=`<h2>ТЕМАТИЧЕСКИЙ ПЛАН И СОДЕРЖАНИЕ ${practiceKindWord().toUpperCase()} ПРАКТИКИ</h2><p>ФИО: ${studentLine} · Группа: ${esc(schedule.group||'________')}</p>`+
-  portalTable(['№','Тема задания','Часы','Дата'],themeRows)+
+  portalTable(['№','Тема задания','Часы','Дата'],themeRows,[4,56,8,32])+
   `<p><b>Всего: ${total} часов${credit?', включая дифференцированный зачёт — 1 час':''}.</b></p>`;
  /* Лист 3 — ведомость учёта выполнения: ответственный по теме берётся из дней
     (как распределено фактически), а внизу подписывает принимающий зачёт. */
@@ -1036,7 +1041,7 @@ function portalDocSheets(){
   return [ti+1,esc(topicLabel(ti)),hours,esc(mark),`<span class="responsible-name">${resp?esc(resp):'_______________'}</span> &nbsp; __________`];
  });
  const sheet3=`<h2>ВЕДОМОСТЬ УЧЁТА ВЫПОЛНЕНИЯ ${practiceKindWord().toUpperCase()} ПРАКТИКИ</h2><p>Студент: ${studentLine} · Группа: ${esc(schedule.group||'________')}</p>`+
-  portalTable(['№','Виды работ и темы','Часы','Оценка','Ответственный / подпись'],gradeRows)+
+  portalTable(['№','Виды работ и темы','Часы','Оценка','Ответственный / подпись'],gradeRows,[4,48,7,8,33])+
   `<p>Дата: ${new Date().toLocaleDateString('ru-RU')} · Итоговая оценка: __________</p><p>Преподаватель, принимающий дифференцированный зачёт: ${creditOwner?esc(creditOwner):'_________________________'}&nbsp; _______________________________</p>`;
  return [sheet1,sheet2,sheet3];
 }
@@ -1067,29 +1072,32 @@ function openPrintFrame(html){
  const d=fr.contentDocument;d.open();d.write(html);d.close();
  setTimeout(()=>{try{fr.contentWindow.focus();fr.contentWindow.print()}catch(e){$('notice').innerHTML='<span class="danger">Не удалось открыть окно печати: '+esc(e.message)+'</span>'}},400);
 }
-function printFrameCss(){return `@page{size:A4 portrait;margin:14mm 15mm}
- @page landscape-sheet{size:A4 landscape;margin:10mm 12mm}
- body{font:11pt/1.25 'Times New Roman',Times,serif;color:#000;margin:0}
+/* Все листы печатаются в альбомной ориентации (A4 landscape): так тематический
+   план и ведомость с 20+ темами и длинными названиями вмещаются на один лист.
+   Шрифты и отступы компактные — высота страницы рассчитана на ~30 строк таблицы. */
+function printFrameCss(){return `@page{size:A4 landscape;margin:8mm 10mm}
+ html,body{height:auto}
+ body{font:10pt/1.18 'Times New Roman',Times,serif;color:#000;margin:0}
  .sheet{page-break-after:always;break-after:page}
  .sheet:last-child{page-break-after:auto;break-after:auto}
- .landscape{page:landscape-sheet}
- h2{font-size:14pt;text-align:center;margin:0 0 10pt}
- h3{font-size:12pt;margin:8pt 0 4pt}
- p{margin:6pt 0;text-align:justify}
- table{border-collapse:collapse;width:100%;font-size:9.5pt}
- th,td{border:1px solid #000;padding:3pt 4pt;vertical-align:top}
+ h2{font-size:12.5pt;text-align:center;margin:0 0 6pt}
+ h3{font-size:11pt;margin:5pt 0 3pt}
+ p{margin:4pt 0;text-align:justify}
+ table{border-collapse:collapse;width:100%;table-layout:fixed;font-size:8.5pt}
+ th,td{border:1px solid #000;padding:1.5pt 3pt;vertical-align:top;word-wrap:break-word;overflow-wrap:break-word}
  th{background:#f0f0f0;text-align:center}
  tr{break-inside:avoid}
- .responsible-name{font-weight:700}`}
+ .responsible-name{font-weight:700}
+ col.c-n{width:26pt}col.c-date{width:70pt}col.c-hours{width:42pt}`}
 function portalDocsFullHtml(){
  return `<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>Документы практики</title><style>${printFrameCss()}</style></head><body>`+
-  portalDocSheets().map((s,i)=>`<section class="sheet${i>0?' landscape':''}">${s}</section>`).join('')+
+  portalDocSheets().map(s=>`<section class="sheet">${s}</section>`).join('')+
   '</body></html>';
 }
 function trackingDocsFullHtml(){
  return `<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>Учёт прохождения практики</title><style>${printFrameCss()}</style></head><body>`+
-  `<section class="sheet landscape">${sheetHeader()}${attendanceSheetHtml()}</section>`+
-  `<section class="sheet landscape">${gradeSheetHtml()}</section></body></html>`;
+  `<section class="sheet">${sheetHeader()}${attendanceSheetHtml()}</section>`+
+  `<section class="sheet">${gradeSheetHtml()}</section></body></html>`;
 }
 function printPortalDocs(){openPrintFrame(portalDocsFullHtml());pdfHint()}
 function printPortalDocsPdf(){openPrintFrame(portalDocsFullHtml());pdfHint('Документы практики')}
@@ -1100,8 +1108,16 @@ function pdfHint(what){
 function downloadPortalDocsDoc(){
  const sheets=portalDocSheets();
  const html=`<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"><title>Документы практики</title>
- <style>@page{size:A4;margin:14mm 15mm}body{font-family:'Times New Roman',serif;font-size:11pt;line-height:1.25}h2{font-size:14pt;text-align:center}table{border-collapse:collapse;width:100%;font-size:9.5pt}th,td{border:1px solid #000;padding:2pt 4pt;vertical-align:top}th{background:#f0f0f0;text-align:center}p{text-align:justify}</style></head><body>
- ${sheets.join('<br style="page-break-before:always">')}
+ <!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View></w:WordDocument></xml><![endif]-->
+ <style>@page{size:297mm 210mm;mso-page-orientation:landscape;margin:10mm 12mm}
+ @page landscape{size:297mm 210mm;mso-page-orientation:landscape;margin:10mm 12mm}
+ body{font-family:'Times New Roman',serif;font-size:10pt;line-height:1.2}
+ h2{font-size:12.5pt;text-align:center;margin:0 0 6pt}p{margin:4pt 0;text-align:justify}
+ table{border-collapse:collapse;width:100%;table-layout:fixed;font-size:8.5pt}
+ th,td{border:1px solid #000;padding:1.5pt 3pt;vertical-align:top;word-wrap:break-word}
+ th{background:#f0f0f0;text-align:center}
+ .sheet{page:landscape;page-break-after:always}.sheet:last-child{page-break-after:auto}</style></head><body>
+ ${sheets.map(s=>`<div class="sheet">${s}</div>`).join('')}
  </body></html>`;
  const blob=new Blob(['\ufeff',html],{type:'application/msword;charset=utf-8'});
  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='Документы_практики_'+(schedule.group||'группа').replace(/[^\p{L}\p{N}._-]+/gu,'_')+'.doc';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500);
