@@ -909,7 +909,7 @@ function portalDocSheets(){
   return [ti+1,esc(t.title),hours,esc(topicDayLabels(ti))];
  });
  const credit=schedule.topics.some(t=>/дифференцированн[а-яё]*\s+зач[её]т/i.test(t.title||''));
- const sheet2=`<h2>ТЕМАТИЧЕСКИЙ ПЛАН И СОДЕРЖАНИЕ ${practiceKindWord().toUpperCase()} ПРАКТИКИ</h2><p>ФИО: ${studentLine} · Группа: ${esc(schedule.group||'________')} · Проект: ${esc(schedule.title)}</p>`+
+ const sheet2=`<h2>ТЕМАТИЧЕСКИЙ ПЛАН И СОДЕРЖАНИЕ ${practiceKindWord().toUpperCase()} ПРАКТИКИ</h2><p>ФИО: ${studentLine} · Группа: ${esc(schedule.group||'________')}</p>`+
   portalTable(['№','Тема задания','Часы','Дата'],themeRows)+
   `<p><b>Всего: ${total} часов${credit?', включая дифференцированный зачёт — 1 час':''}.</b></p>`;
  /* Лист 3 — ведомость учёта выполнения: ответственный по теме берётся из дней
