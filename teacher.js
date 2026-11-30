@@ -123,7 +123,7 @@ function stats(){
  const c=check(),total=c.total,assigned=c.sum;
  if($('studentsSection')&&typeof studentsUI==='function')studentsUI();
  $('metricTotal').textContent=total+' ч';$('assigned').textContent=assigned+' ч';$('unknown').textContent=(total-assigned)+' ч';$('state').textContent=model.approved?'Утверждён':'Черновик';
- const errorList=c.errors.map(error=>`<li><b>${esc(error)}</b><br><span class="validation-advice">${esc(adviceForError(error))}</span></li>`).join('');
+ const errorList=c.errors.map(error=>`<li><b>${esc(error)}</b><br><span class="validation-advice">${esc(adviceForError(error))}</span>${quickFixButtons(error)}</li>`).join('');
  const statusBody=c.errors.length?`<div class="validation-errors"><b>Нужно проверить настройки:</b><ul>${errorList}</ul></div>`:model.assignments.length===total?`<p class="ok">Распределение сформировано: ${total} ч. Можно проверить календарь и утвердить график.</p>`:`<p class="ok">Суммарная нагрузка соответствует графику (${total} ч).</p><div class="validation-next"><b>Следующий шаг:</b> нажмите «Рассчитать график преподавателей». Система распределит часы по дням с учётом общей нагрузки и дневного лимита каждого преподавателя.</div>`;
  $('status').innerHTML=statusBody+(assignmentRepairNotice?`<div class="validation-repair">${esc(assignmentRepairNotice)}</div>`:'');
  $('publishBtn').disabled=!c.complete;
@@ -157,22 +157,32 @@ function distribute(){
  if(rebuilt){fillMetadata();calendarUI();themeUI();detailUI();assignmentRepairNotice='Дни с недопустимым количеством часов пересобраны автоматически: теперь в каждом дне только '+allowedDayHours().join(' или ')+' ч.';}
  const people=teacherList(),baseCheck=check();
  const errors=baseCheck.errors.filter(x=>!x.startsWith('Количество назначений')&&!x.startsWith('Нагрузка ')&&!x.startsWith('Есть часы'));
- if(errors.length){$('notice').innerHTML='<div class="validation-errors"><b>Не удалось рассчитать график.</b><ul>'+errors.map(e=>'<li>'+esc(e)+'<br><span class="validation-advice">'+esc(adviceForError(e))+'</span></li>').join('')+'</ul></div>';return}
+ if(errors.length){$('notice').innerHTML='<div class="validation-errors"><b>Не удалось рассчитать график.</b><ul>'+errors.map(e=>'<li>'+esc(e)+'<br><span class="validation-advice">'+esc(adviceForError(e))+'</span>'+quickFixButtons(e)+'</li>').join('')+'</ul></div>';return}
  if(!people.length){$('notice').textContent='Добавьте хотя бы одного преподавателя.';return}
  const dayCaps=schedule.days.map((d,i)=>schedule.slots.filter(s=>s.day===i).length);
  let locked=null;
- if(model.examOwner!=='auto'){
+ /* Зачёт всегда закрепляется за ответственным: выбранный в форме либо
+    основной руководитель (наибольшая нагрузка) — при режиме «По алгоритму». */
+ const creditIdx=creditSlotIndex();
+ const wantedOwner=String(model.examOwner||'').trim();
+ const ownerName=wantedOwner&&wantedOwner!=='auto'?wantedOwner:autoCreditOwner();
+ if(creditIdx>=0&&ownerName){
+  const ti=people.findIndex(t=>t.name===ownerName),day=schedule.slots[creditIdx].day;
+  if(ti>=0&&+people[ti].hours>=1&&effectiveCap(people[ti])>=1)locked={teacher:ti,day,slot:creditIdx};
+ } else if(model.examOwner!=='auto'){
   const ti=people.findIndex(t=>t.name===model.examOwner),last=schedule.slots.length-1,day=schedule.slots[last].day;
   if(ti<0){$('notice').textContent='Выбранный преподаватель не найден.';return}
   if(+people[ti].hours<1||effectiveCap(people[ti])<1){$('notice').textContent='Для ответственного за зачёт не хватает общей или дневной нагрузки (проверьте «Максимум часов в день» преподавателя и общий максимум).';return}
-  locked={teacher:ti,day};
+  locked={teacher:ti,day,slot:last};
  }
  const result=maxFlow(dayCaps,people,locked);
  if(result.flow!==result.required){$('notice').innerHTML='<div class="validation-errors"><b>Не удалось распределить все часы.</b><p>Сейчас можно назначить '+result.flow+' из '+result.required+' ч.</p><ol><li>Проверьте, что сумма общей нагрузки преподавателей равна объёму графика.</li><li>Увеличьте «Максимум часов в день» у преподавателей, которым не хватает дневной ёмкости.</li><li>Если лимиты уже максимальны, добавьте преподавателя или распределите часы по большему числу дней.</li><li>После изменений снова нажмите «Рассчитать график преподавателей».</li></ol></div>';return}
  const owners=Array(totalHours()).fill('');
- if(locked)owners[owners.length-1]=people[locked.teacher].name;
+ if(locked)owners[locked.slot!==undefined?locked.slot:owners.length-1]=people[locked.teacher].name;
  schedule.days.forEach((d,di)=>{
-  let ids=schedule.slots.map((s,i)=>s.day===di?i:-1).filter(i=>i>=0),chunks=[];
+  let ids=schedule.slots.map((s,i)=>s.day===di?i:-1).filter(i=>i>=0);
+  if(locked&&locked.slot!==undefined)ids=ids.filter(i=>i!==locked.slot);
+  let chunks=[];
   people.forEach((t,ti)=>{const count=result.allocation[ti][di];if(count>0)chunks.push({name:t.name,count})});
   if(model.method==='balanced'&&chunks.length>1)chunks.sort((a,b)=>a.count-b.count);
   let pos=0;for(const ch of chunks)for(let k=0;k<ch.count;k++)owners[ids[pos++]]=ch.name;
@@ -183,14 +193,23 @@ function distribute(){
 function dayTopics(di){const acc=new Map();schedule.slots.forEach((s,i)=>{if(s.day!==di)return;let key=s.topic,old=acc.get(key)||0;acc.set(key,old+1)});return [...acc.entries()].map(([id,hours])=>({id,hours}));}
 function isDifferentiatedCredit(slot){
  const title=String(schedule.topics[slot.topic]?.title||'').toLowerCase();
- return /дифференцированн[а-яё]*\s+зач[её]т/i.test(title);
+ return /зач[её]т/i.test(title);
+}
+/* Индекс последнего часа дифференцированного зачёта (−1, если темы зачёта нет). */
+function creditSlotIndex(){
+ const found=schedule.slots.map((s,i)=>isDifferentiatedCredit(s)?i:-1).filter(i=>i>=0);
+ return found.length?found[found.length-1]:-1;
+}
+/* Основной руководитель практики: наибольший объём нагрузки, при равенстве — первый в списке.
+   Именно он по умолчанию принимает дифференцированный зачёт. */
+function autoCreditOwner(){
+ const people=teacherList();if(!people.length)return '';
+ return people.reduce((best,t)=>(Number(t.hours)||0)>(Number(best.hours)||0)?t:best,people[0]).name;
 }
 function creditTeacherForDay(di){
  const idx=schedule.slots.findIndex(slot=>slot.day===di&&isDifferentiatedCredit(slot));
  if(idx<0)return null;
- const assigned=String(model.assignments[idx]||'').trim();
- const selected=String(model.examOwner||'').trim();
- const name=assigned||(selected&&selected!=='auto'?selected:'');
+ const name=creditOwnerName()||String(model.assignments[idx]||'').trim();
  return {idx,name};
 }
 function teacherHoursByDay(di){ const acc={};
@@ -342,6 +361,66 @@ function themeUI(){
   return `<tr><td>${ti+1}</td><td>${esc(t.section||'')}</td><td>${esc(t.title)}</td><td>${total}</td>${counts.map((x,pi)=>`<td><input class="topic-hours-input" type="number" min="0" max="${total}" step="1" id="topic_hours_${ti}_${pi}" value="${x}" aria-label="${esc(people[pi].name)} часов по теме ${ti+1}"></td>`).join('')}</tr>`;
  }).join('')+'</tbody></table></div>';
 }
+function collectTopicQuotas(){
+ const people=teacherList();
+ return schedule.topics.map((topic,ti)=>people.map((person,pi)=>Number($('topic_hours_'+ti+'_'+pi)?.value||0)));
+}
+/* Кнопка «Исправить» при несовпадении: вариант 1 — взять часы из таблицы тем
+   и под них скорректировать общую нагрузку преподавателей в настройках. */
+function fixMismatchFromTopics(){
+ const people=teacherList();if(!people.length)return;
+ const q=collectTopicQuotas();
+ const totals=people.map((person,pi)=>q.reduce((sum,row)=>sum+(row[pi]||0),0));
+ people.forEach((person,pi)=>{person.hours=totals[pi]});
+ persist();teachersUI();stats();
+ $('notice').innerHTML='<span class="ok">Нагрузка преподавателей обновлена по таблице тем: '+people.map((t,i)=>esc(t.name)+' — '+totals[i]+' ч').join('; ')+'. Применяем распределение…</span>';
+ applyTopicDistribution();
+}
+/* Вариант 2 — оставить нагрузку из настроек и перераспределить часы
+   внутри таблицы тем так, чтобы суммы колонок совпали с ней. */
+function fixMismatchToTopics(){
+ const people=teacherList();if(!people.length)return;
+ const total=totalHours(),sumH=people.reduce((a,t)=>a+(Number(t.hours)||0),0);
+ if(sumH!==total){
+  $('notice').innerHTML='<div class="validation-errors"><b>Перераспределить темы нельзя.</b><p>Сумма нагрузок в настройках '+sumH+' ч, а объём графика '+total+' ч. Сначала приведите суммы настроек к '+total+' ч или нажмите «Настроить нагрузку по темам» — часы возьмутся из таблицы тем.</p></div>';return;
+ }
+ const rowNeed=schedule.topics.map((t,ti)=>schedule.slots.filter(s=>s.topic===ti).length);
+ const remaining=rowNeed.slice();
+ const quotas=schedule.topics.map(()=>people.map(()=>0));
+ /* Жадная раздача: каждый преподаватель забирает часы, начиная с самых больших остатков тем. */
+ people.map((person,pi)=>({pi,hours:Number(person.hours)||0})).sort((a,b)=>b.hours-a.hours).forEach(({pi,hours})=>{
+  let left=hours;
+  while(left>0){
+   const order=remaining.map((r,ti)=>({ti,r})).filter(x=>x.r>0).sort((a,b)=>b.r-a.r);
+   if(!order.length)break;
+   const ti=order[0].ti,x=Math.min(order[0].r,left);
+   quotas[ti][pi]+=x;remaining[ti]-=x;left-=x;
+  }
+ });
+ if(remaining.some(r=>r>0)){
+  $('notice').innerHTML='<div class="validation-errors"><b>Не удалось перераспределить темы под настройки.</b><p>Часть часов тем осталась неразделённой — проверьте нагрузки преподавателей и нажмите «Настроить нагрузку по темам».</p></div>';return;
+ }
+ schedule.topics.forEach((t,ti)=>people.forEach((person,pi)=>{const inp=$('topic_hours_'+ti+'_'+pi);if(inp)inp.value=quotas[ti][pi]}));
+ $('notice').innerHTML='<span class="ok">Часы в таблице тем перераспределены под настройки нагрузки. Применяем распределение…</span>';
+ applyTopicDistribution();
+}
+/* Кнопка «Исправить строку темы»: разложить часы темы по преподавателям
+   пропорционально их общей нагрузке. */
+function fixTopicRow(ti){
+ const people=teacherList();if(!people.length)return;
+ const need=schedule.slots.filter(s=>s.topic===ti).length;
+ const weights=people.map(t=>Math.max(0,Number(t.hours)||0));
+ const wsum=weights.reduce((a,b)=>a+b,0)||people.length;
+ const eff=wsum?weights:people.map(()=>1);
+ const es=eff.reduce((a,b)=>a+b,0);
+ let used=0;const give=eff.map(w=>Math.floor(need*w/es));
+ used=give.reduce((a,b)=>a+b,0);
+ /* Остаток — преподавателям с наибольшей нагрузкой. */
+ const order=people.map((p,pi)=>pi).sort((a,b)=>eff[b]-eff[a]);
+ for(let i=0;used<need;i=(i+1)%order.length){give[order[i]]++;used++}
+ give.forEach((g,pi)=>{const inp=$('topic_hours_'+ti+'_'+pi);if(inp)inp.value=g});
+ $('notice').innerHTML='<span class="ok">Строка темы разложена по нагрузке преподавателей. Нажмите «Применить распределение по темам».</span>';
+}
 function applyTopicDistribution(){
  /* Дни с недопустимым числом часов (7/9/11) система чинит сама — иначе тема физически не влезет в лимит. */
  const rebuiltDays=autoFixDayHours();
@@ -351,25 +430,28 @@ function applyTopicDistribution(){
  for(let ti=0;ti<desired.length;ti++){
   const sum=desired[ti].reduce((a,b)=>a+b,0),need=topicSlots[ti].length;
   if(desired[ti].some(v=>!Number.isInteger(v)||v<0)||sum!==need){
-   $('notice').innerHTML=`<div class="validation-errors"><b>Не удалось применить тему «${esc(schedule.topics[ti].title)}».</b><p>По теме должно быть распределено ровно ${need} ч, сейчас указано ${sum} ч.</p><p>Исправьте значения в этой строке и повторите применение.</p></div>`;return;
+   $('notice').innerHTML=`<div class="validation-errors"><b>Не удалось применить тему «${esc(schedule.topics[ti].title)}».</b><p>По теме должно быть распределено ровно ${need} ч, сейчас указано ${sum} ч.</p><div class="toolbar" style="margin-top:12px"><button class="primary" onclick="fixTopicRow(${ti})">Исправить строку темы</button></div></div>`;return;
   }
  }
  const teacherTotals=people.map((person,pi)=>desired.reduce((sum,row)=>sum+row[pi],0));
- const mismatch=people.findIndex((person,pi)=>teacherTotals[pi]!==Number(person.hours));
- if(mismatch>=0){
-  $('notice').innerHTML=`<div class="validation-errors"><b>Общая нагрузка не совпадает.</b><p>${esc(people[mismatch].name)} назначено по темам ${teacherTotals[mismatch]} ч, а в настройках указано ${people[mismatch].hours} ч.</p><p>Измените распределение по темам или общую нагрузку преподавателя. Сумма по всем темам должна совпадать с его нагрузкой.</p></div>`;return;
+ const mismatches=people.map((person,pi)=>({pi,name:person.name,desired:teacherTotals[pi],setting:Number(person.hours)})).filter(x=>x.desired!==x.setting);
+ if(mismatches.length){
+  const rows=mismatches.map(m=>`<p><b>${esc(m.name)}</b>: по темам ${m.desired} ч, в настройках ${m.setting} ч (разница ${m.desired-m.setting>0?'+':''}${m.desired-m.setting} ч)</p>`).join('');
+  $('notice').innerHTML=`<div class="validation-errors"><b>Общая нагрузка не совпадает.</b>${rows}<div class="toolbar" style="margin-top:12px"><button class="primary" onclick="fixMismatchFromTopics()">Настроить нагрузку по темам</button> <button class="alt" onclick="fixMismatchToTopics()">Перераспределить темы под нагрузку</button></div></div>`;return;
  }
- const creditIndex=schedule.slots.findIndex(slot=>isDifferentiatedCredit(slot));
+ const creditIndex=creditSlotIndex();
  let creditTeacher='';
  if(creditIndex>=0){
-  creditTeacher=model.examOwner&&model.examOwner!=='auto'?model.examOwner:String(model.assignments[creditIndex]||'').trim();
   const ti=schedule.slots[creditIndex].topic;
-  if(!creditTeacher){
-   /* После пересборки/импорта назначений ещё нет — берём преподавателя с наибольшей квотой по теме зачёта. */
+  const chosen=creditOwnerName();
+  const chosenHasQuota=chosen&&people.some(p=>p.name===chosen)&&(desired[ti][people.findIndex(p=>p.name===chosen)]||0)>=1;
+  creditTeacher=chosenHasQuota?chosen:(model.examOwner&&model.examOwner!=='auto'?model.examOwner:String(model.assignments[creditIndex]||'').trim());
+  if(!creditTeacher||!people.some(p=>p.name===creditTeacher)||desired[ti][people.findIndex(p=>p.name===creditTeacher)]<1){
+   /* Назначений ещё нет — берём преподавателя с наибольшей квотой по теме зачёта. */
    let best=-1;
    people.forEach((person,pi)=>{if(desired[ti][pi]>best)best=desired[ti][pi],creditTeacher=person.name});
-   if(creditTeacher)model.examOwner=creditTeacher,$('examOwner').value=creditTeacher;
   }
+  if(creditTeacher){model.examOwner=creditTeacher;const sel=$('examOwner');if(sel)sel.value=creditTeacher}
   const pi=people.findIndex(person=>person.name===creditTeacher);
   if(pi<0||desired[ti][pi]<1){
    $('notice').innerHTML='<div class="validation-errors"><b>Не назначен принимающий дифференцированный зачёт.</b><p>Выберите преподавателя в поле «Ответственный за итоговый зачёт» и укажите ему 1 час в строке темы «Дифференцированный зачёт».</p></div>';return;
@@ -424,7 +506,7 @@ function applyTopicDistribution(){
    const want=desired[ti].reduce((a,b)=>a+b,0)-(creditIndex>=0&&ti===creditTopic?1:0);
    if(placed<want)stuck.push(`«${schedule.topics[ti].title}»: размещено ${placed} из ${want} ч`);
   }
-  $('notice').innerHTML=`<div class="validation-errors"><b>Квоты по темам не умещаются в календарь.</b>${stuck.length?'<ul>'+stuck.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':''}<p>Причина — дневные лимиты: ${allowedDayHours().join('/')} ч в день и максимум часов в день у преподавателя. Варианты решения:</p><ol><li>Уменьшите число часов одной темы в один день (часы темы перенесутся в соседние дни).</li><li>Увеличьте «Максимум часов в день» соответствующему преподавателю.</li><li>Нажмите «Пересобрать часы по лимитам» — система разложит общий объём заново по ${allowedDayHours().join('/')} ч в день.</li></ol></div>`;return;
+  $('notice').innerHTML=`<div class="validation-errors"><b>Квоты по темам не умещаются в календарь.</b>${stuck.length?'<ul>'+stuck.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':''}<p>Причина — дневные лимиты: ${allowedDayHours().join('/')} ч в день и максимум часов в день у преподавателя.</p><div class="toolbar" style="margin-top:12px"><button class="primary" onclick="rebuildDaysByLimits();applyTopicDistribution()">Исправить: пересобрать дни и применить снова</button> <button class="alt" onclick="distribute()">Исправить: рассчитать график заново</button></div></div>`;return;
  }
  if(creditIndex>=0)next[creditIndex]=creditTeacher;
  for(let di=0;di<nD;di++){
@@ -559,7 +641,16 @@ function setImportTable(tables,name){
  const maxCols=Math.max(...selected.map(r=>r.length),1),headers=Array.from({length:maxCols},(_,i)=>`Столбец ${i+1}`);
  const header=selected[0]||[],options=headers.map((x,i)=>`<option value="${i}">${esc(header[i]||x)}</option>`).join('');
  const find=re=>header.findIndex(x=>re.test(x));
- const date=find(/дат|числ|день/i),topic=find(/тем|вид работ|содержание|наимен|работ/i),hours=find(/час|об[ъе]м|продолж/i),section=find(/раздел|код|пк/i);
+ const date=find(/дат|числ|день/i),hours=find(/час|об[ъе]м|продолж/i),section=find(/раздел|код|пк/i);
+ /* Колонка тем: заголовок подходит И в ячейках есть длинные тексты.
+    «Номер темы» с значениями «1-4», «5-8.» под правило не попадает — берутся
+    «Виды работ, темы» (самая длинная текстовая колонка). */
+ const isMostlyNumeric=(c)=>{const v=selected.slice(1,20).map(r=>String(r[c]||'').trim()).filter(Boolean);return v.length&&v.filter(x=>/^[\d.,\-–—()]+$/.test(x)).length>=v.length*.6};
+ const avgLen=(c)=>selected.slice(0,20).reduce((a,r)=>a+String(r[c]||'').length,0);
+ const topicCandidates=[...header.keys()].filter(c=>/вид|тем|содержание|наимен|работ|задани/i.test(String(header[c]||''))&&!isMostlyNumeric(c));
+ let topic=topicCandidates.length?topicCandidates.reduce((a,b)=>avgLen(b)>avgLen(a)?b:a):-1;
+ if(topic<0)topic=guessLongestColumn(selected);
+ if(topic<0||isMostlyNumeric(topic)||topic===date)topic=bestTextColumn(selected,date,hours,section);
  ['mapDate','mapTopic','mapHours','mapSection'].forEach(id=>$(id).innerHTML='<option value="-1">— не использовать —</option>'+options);
  $('mapDate').value=date>=0?date:guessColumn(selected,/^\s*(?:\d{1,2}[./-]\d{1,2}[./-]\d{2,4}|\d{1,2}\s+(?:января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря)\s+\d{4})/i);
  $('mapTopic').value=topic>=0?topic:guessLongestColumn(selected);
@@ -569,6 +660,19 @@ function setImportTable(tables,name){
  $('importStatus').textContent=`Файл «${name}»: выбрана таблица с ${selected.length} строками. Проверьте соответствие столбцов, при необходимости исправьте значения прямо в таблице и примените график.`;
 }
 function guessColumn(rows,re){for(let c=0;c<Math.max(...rows.map(r=>r.length));c++)if(rows.slice(0,12).some(r=>re.test(String(r[c]||''))))return c;return -1}
+/* Лучшая текстовая колонка (темы): самая длинная среди нечисловых,
+   исключая уже занятые столбцы даты/часов/раздела. */
+function bestTextColumn(rows,...taken){
+ const cols=Math.max(...rows.map(r=>r.length));
+ let best=-1,score=-1;
+ for(let c=0;c<cols;c++){
+  if(taken.includes(c)||isMostlyNumericCol(rows,c))continue;
+  const s=rows.slice(0,20).reduce((a,r)=>{const t=String(r[c]||'').trim();return a+(/[а-яёa-z]{4,}/i.test(t)?t.length:0)},0);
+  if(s>score){score=s;best=c}
+ }
+ return best;
+}
+function isMostlyNumericCol(rows,c){const v=rows.slice(1,25).map(r=>String(r[c]||'').trim()).filter(Boolean);return v.length&&v.filter(x=>/^[\d.,\-–—()]+$/.test(x)).length>=v.length*.6}
 function guessLongestColumn(rows){let max=Math.max(...rows.map(r=>r.length)),best=-1,score=-1;for(let c=0;c<max;c++){let s=rows.slice(0,15).reduce((a,r)=>a+String(r[c]||'').length,0);if(s>score){score=s;best=c}}return best}
 function guessNumericColumn(rows){let max=Math.max(...rows.map(r=>r.length));for(let c=0;c<max;c++){let vals=rows.slice(1,20).map(r=>String(r[c]||'').trim()).filter(Boolean);if(vals.length&&vals.filter(x=>/^\d+(?:[.,]\d+)?$/.test(x)).length>=Math.max(2,vals.length*.5))return c}return -1}
 async function handleScheduleFile(file){
@@ -654,7 +758,7 @@ function applyImportedSchedule(){
  rows.forEach((r,ri)=>{
   if(ri===0&&r.some(x=>/дат|тема|работ|час|раздел/i.test(String(x))))return;
   const dateCell=String(r[di]||'').trim();if(dateCell)currentDate=dateCell;
-  const title=String(r[ti]||'').trim();if(!title||/^(итого|всего|примечание|мдк[\s.]*\d|тема\s*\d|раздел\s*\d)/i.test(title))return;
+  const title=String(r[ti]||'').trim();if(!title||/^(итого|всего|примечание|мдк[\s.]*\d|тема\s*\d|раздел\s*\d)/i.test(title)||/^[\d.,\-–—()]+$/.test(title))return;
   const htxt=hi>=0?String(r[hi]||'').trim():'';
   let rowHours=Number(htxt.replace(',','.'));
   if(!Number.isInteger(rowHours)||rowHours<1){const hm=(dateCell+' '+htxt).match(/\((\d+)\s*(?:ч|час)?\)|(\d+)\s*(?:ч|час(?:а|ов)?)\b/i);rowHours=hm?+(hm[1]||hm[2]):0}
@@ -886,6 +990,16 @@ function topicDayLabels(ti){
  return [...acc.entries()].sort((a,b)=>a[0].localeCompare(b[0]))
   .map(([d,h])=>fmtDate(d).replace(/\.(\d{4})$/,'.$1')+' — '+h+' ч').join('; ');
 }
+/* Название темы для документов: числа вместо текста недопустимы — подставляется
+   резервное имя с разделом, если в импорте сохранился только номер. */
+function topicLabel(ti){
+ const t=schedule.topics[ti]||{},raw=String(t.title||'').trim();
+ if(!raw||/^[\d.,\-–—()]+$/i.test(raw)){
+  const sec=String(t.section||'').trim();
+  return sec?`Тема задания ${sec} (№${ti+1})`:`Тема задания №${ti+1}`;
+ }
+ return raw;
+}
 function portalTable(headers,rows){return '<table><thead><tr>'+headers.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(c=>'<td>'+c+'</td>').join('')+'</tr>').join('')+'</tbody></table>'}
 function portalDocSheets(){
  const total=totalHours(),roster=rosterList();
@@ -906,7 +1020,7 @@ function portalDocSheets(){
  /* Лист 2 — тематический план и содержание: строки по темам. */
  const themeRows=schedule.topics.map((t,ti)=>{
   const hours=schedule.slots.filter(s=>s.topic===ti).length;
-  return [ti+1,esc(t.title),hours,esc(topicDayLabels(ti))];
+  return [ti+1,esc(topicLabel(ti)),hours,esc(topicDayLabels(ti))];
  });
  const credit=schedule.topics.some(t=>/дифференцированн[а-яё]*\s+зач[её]т/i.test(t.title||''));
  const sheet2=`<h2>ТЕМАТИЧЕСКИЙ ПЛАН И СОДЕРЖАНИЕ ${practiceKindWord().toUpperCase()} ПРАКТИКИ</h2><p>ФИО: ${studentLine} · Группа: ${esc(schedule.group||'________')}</p>`+
@@ -919,21 +1033,20 @@ function portalDocSheets(){
   const hours=schedule.slots.filter(s=>s.topic===ti).length;
   const resp=topicResponsible(ti);
   const mark=roster.length===1?(model.grades[grKey(0,ti)]||'______'):'______';
-  return [ti+1,esc(t.title),hours,esc(mark),`<span class="responsible-name">${resp?esc(resp):'_______________'}</span> &nbsp; __________`];
+  return [ti+1,esc(topicLabel(ti)),hours,esc(mark),`<span class="responsible-name">${resp?esc(resp):'_______________'}</span> &nbsp; __________`];
  });
  const sheet3=`<h2>ВЕДОМОСТЬ УЧЁТА ВЫПОЛНЕНИЯ ${practiceKindWord().toUpperCase()} ПРАКТИКИ</h2><p>Студент: ${studentLine} · Группа: ${esc(schedule.group||'________')}</p>`+
   portalTable(['№','Виды работ и темы','Часы','Оценка','Ответственный / подпись'],gradeRows)+
   `<p>Дата: ${new Date().toLocaleDateString('ru-RU')} · Итоговая оценка: __________</p><p>Преподаватель, принимающий дифференцированный зачёт: ${creditOwner?esc(creditOwner):'_________________________'}&nbsp; _______________________________</p>`;
  return [sheet1,sheet2,sheet3];
 }
-/* ФИО преподавателя, принимающего дифференцированный зачёт: выбор из формы,
-   затем фактическое назначение последнего часа графика. */
+/* ФИО преподавателя, принимающего дифференцированный зачёт: явный выбор из формы,
+   иначе — основной руководитель (наибольшая нагрузка). Назначения часов здесь
+   учитываются только если они совпадают с этим правилом. */
 function creditOwnerName(){
  const selected=String(model.examOwner||'').trim();
  if(selected&&selected!=='auto')return selected;
- const last=schedule.slots.map((s,i)=>isDifferentiatedCredit(s)?i:-1).filter(i=>i>=0).pop();
- if(last!==undefined){const n=String(model.assignments[last]||'').trim();if(n)return n}
- return '';
+ return autoCreditOwner();
 }
 function portalDocsHtml(){
  return portalDocSheets().map((s,i)=>`<div class="doc-preview-header">Документ ${i+1} из 3</div><section class="box paper pp06-portal-doc">${s}</section>`).join('');
@@ -1031,6 +1144,43 @@ function adviceForError(error){
   return 'Нажмите «Рассчитать график преподавателей», чтобы сформировать назначение для каждого часа.';
  }
  return 'Исправьте указанные параметры и повторно нажмите «Рассчитать график преподавателей».';
+}
+/* Кнопка быстрого исправления под каждой ошибкой: система сама предлагает
+   конкретное действие (пересобрать дни, пересчитать, подогнать нагрузку). */
+function quickFixButtons(error){
+ const btn=(label,action,primary)=>`<button class="${primary?'primary':'alt'}" style="margin-top:6px" onclick="${action}">${label}</button>`;
+ if(/В дне может быть только|физически распределить нечем|Часы стоят в/.test(error))
+  return '<div>'+btn('Исправить: пересобрать дни по 6/8 ч и рассчитать','rebuildDaysByLimitsQuiet();distribute()',true)+'</div>';
+ if(/Сумма нагрузки преподавателей|вместимость по дневным лимитам/.test(error))
+  return '<div>'+btn('Исправить: подогнать нагрузку под объём графика и рассчитать','fixTeacherSum()',true)+'</div>';
+ if(/Нагрузка .* назначено|Есть часы без действующего|Количество назначений/.test(error))
+  return '<div>'+btn('Исправить: рассчитать график заново','distribute()',true)+'</div>';
+ if(/Минимум часов в день/.test(error))
+  return '<div>'+btn('Исправить: сделать минимум равным максимуму','fixMinMaxOrder()',true)+'</div>';
+ return '';
+}
+function rebuildDaysByLimitsQuiet(){autoFixDayHours()}
+function fixMinMaxOrder(){
+ if(Number(model.dailyMin)>Number(model.dailyMax))model.dailyMin=Number(model.dailyMax);
+ persist();syncLoadLimits();stats();calendarUI();
+ $('notice').innerHTML='<span class="ok">Минимум часов в день приравнен к максимуму. Нажмите «Рассчитать график преподавателей».</span>';
+}
+/* Автоподгонка суммарной нагрузки преподавателей под объём графика
+   пропорционально текущим значениям (пустые получают равные доли). */
+function fixTeacherSum(){
+ const people=teacherList(),total=totalHours();
+ if(!people.length||!total){$('notice').textContent='Нет преподавателей или часов графика — подгонять нечего.';return}
+ const weights=people.map(t=>Math.max(0,Number(t.hours)||0));
+ let wsum=weights.reduce((a,b)=>a+b,0);
+ if(!wsum){weights.fill(1);wsum=people.length}
+ const base=weights.map(w=>Math.floor(total*w/wsum));
+ let rest=total-base.reduce((a,b)=>a+b,0);
+ const order=weights.map((w,i)=>i).sort((a,b)=>weights[b]-weights[a]);
+ for(let i=0;rest>0;i=(i+1)%order.length){base[order[i]]++;rest--}
+ people.forEach((t,i)=>{t.hours=base[i]});
+ persist();teachersUI();
+ $('notice').innerHTML='<span class="ok">Нагрузка подогнана под объём '+total+' ч: '+people.map((t,i)=>esc(t.name)+' — '+base[i]+' ч').join('; ')+'. Пересчитываем…</span>';
+ distribute();
 }
 function initUI(){
  repairStaleAssignments();
