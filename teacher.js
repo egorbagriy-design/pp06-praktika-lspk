@@ -893,8 +893,9 @@ function summaryUI(){
 function sheetHeader(){return `<h2>УЧЁТ ПРОХОЖДЕНИЯ ${practiceKindWord().toUpperCase()} ПРАКТИКИ</h2><p>${esc(schedule.title)} · ${esc(schedule.group)} · ${datesLabel()} · ${totalHours()} часов</p>`}
 function practiceKindWord(){return /учебн/i.test(schedule.title||'')?'учебной':'производственной'}
 function signatureLine(){
- const names=teacherList().map(t=>t.name).join(', ');
- return '<p>Подпись преподавателя: ___________________ / '+(names?esc(names):'_______________')+' /</p>';
+ /* Каждый преподаватель — отдельной строкой: запятые в перечне подписей недопустимы. */
+ const names=teacherList().map(t=>'<p>Подпись преподавателя: ___________________ / '+esc(t.name)+' /</p>').join('');
+ return names||'<p>Подпись преподавателя: ___________________ / _______________ /</p>';
 }
 function attendanceSheetHtml(){
  const roster=rosterList();
@@ -942,13 +943,10 @@ function downloadGradesCSV(){
 function downloadStudentsDoc(){
  const roster=rosterList();
  if(!roster.length){$('notice').textContent='Сначала внесите фамилии студентов.';return}
- const html=`<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"><title>Учёт практики</title>
- <style>@page{size:A4;margin:15mm 18mm}body{font-family:'Times New Roman',serif;font-size:12pt}h2{font-size:14pt;text-align:center}table{border-collapse:collapse;width:100%;font-size:9pt}th,td{border:1px solid #000;padding:2pt 3pt}th{background:#e9eef6;text-align:center}.landscape{page:A4 landscape}</style></head><body>
- ${sheetHeader()}${attendanceSheetHtml().replace(/<h2>ЛИСТ ПОСЕЩАЕМОСТИ<\/h2>/,'<h2 class="landscape">ЛИСТ ПОСЕЩАЕМОСТИ</h2>')}
- <br style="page-break-before:always">${gradeSheetHtml()}
- </body></html>`;
- const blob=new Blob(['\ufeff',html],{type:'application/msword;charset=utf-8'});
- const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='Учёт_прохождения_практики.doc';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500);
+ /* Оба листа альбомные: секции Word дают корректный A4 landscape,
+    чего HTML-экспорт гарантированно не делает. */
+ const sheets=[sheetHeader()+attendanceSheetHtml(),gradeSheetHtml()];
+ downloadDocxBlob(docxSheetsToPackage(sheets,['landscape','landscape']),'Учёт_прохождения_практики.docx');
 }
 function downloadTrackingJson(){
  download('UCHET_PROHOZHDENIYA_PRAKTIKI.json',JSON.stringify({
@@ -1006,7 +1004,7 @@ function portalTable(headers,rows,widths){
  const cols=(widths&&widths.length===headers.length?widths:headers.map(()=>Math.round(100/headers.length)));
  /* Ширины дублируются и в <col>, и в <th>: Word игнорирует colgroup,
     но применяет ширину из заголовка таблицы. */
- return '<table><colgroup>'+cols.map(w=>`<col style="width:${w}%">`).join('')+'</colgroup><thead><tr>'+headers.map((h,i)=>`<th style="width:${cols[i]}%">`+h+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(c=>'<td>'+c+'</td>').join('')+'</tr>')+'</tbody></table>';
+ return '<table><colgroup>'+cols.map(w=>`<col style="width:${w}%">`).join('')+'</colgroup><thead><tr>'+headers.map((h,i)=>`<th style="width:${cols[i]}%">`+h+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(c=>'<td>'+c+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
 }
 function portalDocSheets(){
  const total=totalHours(),roster=rosterList();
@@ -1124,13 +1122,6 @@ function singleDocCss(orient){
  return printFrameCss().replace(/@page\{[^}]*\}/,`@page{size:${size};margin:${margin}}`)
   +' .sheet{page-break-after:auto;break-after:auto}';
 }
-function singleDocWordCss(orient){
- const portrait=orient!=='landscape';
- const size=portrait?'210mm 297mm':'297mm 210mm';
- const o=portrait?'portrait':'landscape';
- const margin=portrait?'14mm 15mm':'10mm 12mm';
- return `@page{size:${size};mso-page-orientation:${o};margin:${margin}}`;
-}
 function printSingleDoc(i){
  const sheet=portalDocSheets()[i];if(!sheet)return;
  const orient=docOrientation(i);
@@ -1139,21 +1130,7 @@ function printSingleDoc(i){
 }
 function downloadSingleDocDoc(i){
  const sheet=portalDocSheets()[i];if(!sheet)return;
- const orient=docOrientation(i);
- const html=`<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"><title>${PORTAL_DOC_TITLES[i]}</title>
- <!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View></w:WordDocument></xml><![endif]-->
- <style>${singleDocWordCss(orient)}
- body{font-family:'Times New Roman',serif;font-size:10pt;line-height:1.2}
- h2{font-size:12.5pt;text-align:center;margin:0 0 6pt}p{margin:4pt 0;text-align:justify}
- table{border-collapse:collapse;width:100%;table-layout:fixed;font-size:8.5pt}
- th,td{border:1px solid #000;padding:1.5pt 3pt;vertical-align:top;word-wrap:break-word}
- th{background:#f0f0f0;text-align:center}
- .responsible-name{font-weight:700}</style></head><body>${sheet}</body></html>`;
- downloadDocBlob(html,(schedule.group||'группа')+'_'+PORTAL_DOC_TITLES[i]+'.doc');
-}
-function downloadDocBlob(html,name){
- const blob=new Blob(['\ufeff',html],{type:'application/msword;charset=utf-8'});
- const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name.replace(/[^\p{L}\p{N}._-]+/gu,'_');a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500);
+ downloadDocxBlob(docxSheetsToPackage([sheet],[docOrientation(i)]),(schedule.group||'группа')+'_'+PORTAL_DOC_TITLES[i]+'.docx');
 }
 function trackingDocsFullHtml(){
  return `<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>Учёт прохождения практики</title><style>${printFrameCss()}</style></head><body>`+
@@ -1166,25 +1143,108 @@ function printTrackingPdf(){openPrintFrame(trackingDocsFullHtml());pdfHint('Ли
 function pdfHint(what){
  $('notice').innerHTML='<span class="ok">'+(what?esc(what):'Документы')+' — откроется окно печати. Чтобы получить PDF: в поле «Принтер» выберите <b>«Сохранить как PDF»</b> (или «Microsoft Print to PDF») и нажмите «Сохранить». Для обычной печати — выберите свой принтер.</span>';
 }
+/* ================= DOCX (OOXML) =================
+   Word не создаёт смешанную ориентацию из HTML-документа (проверено: любой
+   синтаксис разрыва секции даёт одну секцию). Поэтому для Word собирается
+   настоящий .docx — ZIP с document.xml, где у каждого листа своя w:sectPr.
+   ZIP пишется без сжатия (STORE), CRC32 считается на лету. */
+const CRC_TABLE=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+function crc32(bytes){let c=0xFFFFFFFF;for(let i=0;i<bytes.length;i++)c=CRC_TABLE[(c^bytes[i])&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0}
+function zipStore(files){
+ const enc=new TextEncoder(),chunks=[],central=[];let offset=0;
+ const u16=n=>[n&255,(n>>8)&255],u32=n=>[n&255,(n>>8)&255,(n>>16)&255,(n>>>24)&255];
+ files.forEach(f=>{
+  const name=enc.encode(f.name),data=enc.encode(f.data),crc=crc32(data);
+  const head=[...u32(0x04034b50),...u16(20),...u16(0),...u16(0),...u16(0x5421),...u16(0x2521),...u32(crc),...u32(data.length),...u32(data.length),...u16(name.length),...u16(0)];
+  chunks.push(new Uint8Array(head),name,data);
+  central.push(new Uint8Array([...u32(0x02014b50),...u16(20),...u16(20),...u16(0),...u16(0),...u16(0x5421),...u16(0x2521),...u32(crc),...u32(data.length),...u32(data.length),...u16(name.length),...u16(0),...u16(0),...u16(0),...u16(0),...u32(0),...u32(offset),...name]));
+  offset+=head.length+name.length+data.length;
+ });
+ const centralBytes=central.reduce((a,b)=>{const o=new Uint8Array(a.length+b.length);o.set(a);o.set(b,a.length);return o},new Uint8Array(0));
+ const end=[...u32(0x06054b50),...u16(0),...u16(0),...u16(files.length),...u16(files.length),...u32(centralBytes.length),...u32(offset),...u16(0)];
+ return new Blob([...chunks,centralBytes,new Uint8Array(end)],{type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'});
+}
+function xmlEsc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
+function htmlUnesc(s){return String(s).replace(/&nbsp;/g,' ').replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&amp;/g,'&')}
+/* Инлайн-разметка -> w:r: <b> даёт полужирный, <br> — перенос строки. */
+function docxRuns(html,baseBold){
+ /* Жирность ответственного преподавателя переносим в w:b, остальное — текст. */
+ const src=htmlUnesc(html).replace(/<span class="responsible-name">/g,'<b>').replace(/<\/span>/g,'</b>');
+ const out=[];
+ const parts=src.split(/(<b>|<\/b>|<br\s*\/?>)/i);
+ let bold=!!baseBold;
+ parts.forEach(p=>{
+  if(!p)return;
+  const low=p.toLowerCase();
+  if(low==='<b>'){bold=true;return}
+  if(low==='</b>'){bold=!!baseBold;return}
+  if(/^<br/i.test(low)){out.push('<w:r><w:br/></w:r>');return}
+  out.push(`<w:r><w:rPr>${bold?'<w:b/>':''}</w:rPr><w:t xml:space="preserve">${xmlEsc(p)}</w:t></w:r>`);
+ });
+ return out.join('')||'<w:r><w:t/></w:r>';
+}
+function docxPara(html,opt){
+ const o=opt||{};
+ const pPr=`<w:pPr>${o.center?'<w:jc w:val="center"/>':''}${o.spaceAfter?`<w:spacing w:after="${o.spaceAfter}"/>`:''}</w:pPr>`;
+ return `<w:p>${pPr}${docxRuns(html,o.bold)}</w:p>`;
+}
+/* Таблица из уже свёрстанного HTML: берутся ширины колонок из <col>, заголовки
+   из <thead>, ячейки — как текст с переносами. */
+function docxTable(html,totalTwips){
+ const colPcts=[...html.matchAll(/<col style="width:([\d.]+)%">/g)].map(m=>parseFloat(m[1]));
+ const headCells=[...html.matchAll(/<th[^>]*>([\s\S]*?)<\/th>/g)].map(m=>m[1]);
+ const bodyRows=[...html.matchAll(/<tr>([\s\S]*?)<\/tr>/g)].map(m=>m[1]).filter(r=>/<td/i.test(r));
+ const rows=bodyRows.map(r=>[...r.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map(m=>m[1]));
+ const nCol=(colPcts.length||headCells.length||rows[0]?.length||1);
+ const widths=(colPcts.length===nCol?colPcts:Array(nCol).fill(100/nCol)).map(p=>Math.round(totalTwips*p/100));
+ const grid=`<w:tblGrid>${widths.map(w=>`<w:gridCol w:w="${w}"/>`).join('')}</w:tblGrid>`;
+ const border='<w:tcBorders><w:top w:val="single" w:sz="4" w:color="000000"/><w:left w:val="single" w:sz="4" w:color="000000"/><w:bottom w:val="single" w:sz="4" w:color="000000"/><w:right w:val="single" w:sz="4" w:color="000000"/></w:tcBorders>';
+ const mkRow=(cells,head)=>`<w:tr>${cells.map((c,i)=>`<w:tc><w:tcPr><w:tcW w:w="${widths[i]||0}" w:type="dxa"/>${border}${head?'<w:shd w:val="clear" w:fill="F0F0F0"/>':''}</w:tcPr>${docxPara(c,{center:head,bold:head})}</w:tc>`).join('')}</w:tr>`;
+ return `<w:tbl><w:tblPr><w:tblW w:w="${totalTwips}" w:type="dxa"/><w:tblLayout w:type="fixed"/><w:tblBorders><w:top w:val="single" w:sz="4" w:color="000000"/><w:left w:val="single" w:sz="4" w:color="000000"/><w:bottom w:val="single" w:sz="4" w:color="000000"/><w:right w:val="single" w:sz="4" w:color="000000"/><w:insideH w:val="single" w:sz="4" w:color="000000"/><w:insideV w:val="single" w:sz="4" w:color="000000"/></w:tblBorders></w:tblPr>${grid}`+
+  (headCells.length?mkRow(headCells,true):'')+rows.map(r=>mkRow(r,false)).join('')+'</w:tbl>';
+}
+/* Один лист HTML -> блоки OOXML (h2/p/table). */
+/* w:sectPr: A4 в твипах 11906x16838; для альбома меняются местами + orient. */
+function docxSectPr(orient){
+ const portrait=orient!=='landscape';
+ const w=portrait?11906:16838,h=portrait?16838:11906;
+ const mar=portrait?'w:top="794" w:right="851" w:bottom="794" w:left="851"':'w:top="454" w:right="567" w:bottom="454" w:left="567"';
+ return `<w:sectPr><w:pgSz w:w="${w}" w:h="${h}"${portrait?'':' w:orient="landscape"'}/><w:pgMar ${mar} w:header="510" w:footer="510" w:gutter="0"/><w:cols w:space="708"/><w:docGrid w:linePitch="360"/></w:sectPr>`;
+}
+function docxSheetsToPackage(sheets,orients){
+ /* Ширину таблицы считаем по полям соответствующей ориентации. */
+ const twips=orients.map(o=>o==='landscape'?16838-567-567:11906-851-851);
+ let body='';
+ sheets.forEach((s,i)=>{
+  const html=s;
+  let out='';
+  const re=/<(h2|p|table)\b[^>]*>([\s\S]*?)<\/\1>/gi;let m;
+  while((m=re.exec(html))){
+   const tag=m[1].toLowerCase(),inner=m[2];
+   if(tag==='h2')out+=docxPara(inner,{center:true,bold:true,spaceAfter:160});
+   else if(tag==='p')out+=docxPara(inner,{spaceAfter:80});
+   else out+=docxTable(m[0],twips[i]);
+  }
+  /* sectPr в конце абзаца = конец секции; для последнего листа — в body. */
+  if(i<sheets.length-1)out+=`<w:p><w:pPr>${docxSectPr(orients[i])}</w:pPr></w:p>`;
+  else out+=docxSectPr(orients[i]);
+  body+=out;
+ });
+ const document=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:pPr><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/><w:sz w:val="20"/></w:rPr></w:pPr></w:p>${body}</w:body></w:document>`;
+ return zipStore([
+  {name:'[Content_Types].xml',data:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>`},
+  {name:'_rels/.rels',data:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`},
+  {name:'word/_rels/document.xml.rels',data:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"/>`},
+  {name:'word/document.xml',data:document}
+ ]);
+}
+function downloadDocxBlob(blob,name){
+ const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500);
+}
 function downloadPortalDocsDoc(){
  const sheets=portalDocSheets();
- /* Word надёжнее всего понимает собственный тег разрыва страницы,
-    а не только CSS page-break, поэтому вставляем оба варианта. */
- const pageBreak="<br clear=all style='mso-special-character:line-break;page-break-before:always'>";
- const html=`<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"><title>Документы практики</title>
- <!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View></w:WordDocument></xml><![endif]-->
- <style>@page portrait-sheet{size:210mm 297mm;mso-page-orientation:portrait;margin:14mm 15mm}
- @page landscape-sheet{size:297mm 210mm;mso-page-orientation:landscape;margin:10mm 12mm}
- body{font-family:'Times New Roman',serif;font-size:10pt;line-height:1.2}
- h2{font-size:12.5pt;text-align:center;margin:0 0 6pt}p{margin:4pt 0;text-align:justify}
- table{border-collapse:collapse;width:100%;table-layout:fixed;font-size:8.5pt}
- th,td{border:1px solid #000;padding:1.5pt 3pt;vertical-align:top;word-wrap:break-word}
- th{background:#f0f0f0;text-align:center}
- .sheet{page-break-after:always}.sheet:last-child{page-break-after:auto}
- .sheet.portrait{page:portrait-sheet}.sheet.landscape{page:landscape-sheet}</style></head><body>
- ${sheets.map((s,i)=>`<div class="sheet ${i===0?'portrait':'landscape'}">${s}</div>${i<sheets.length-1?pageBreak:''}`).join('')}
- </body></html>`;
- downloadDocBlob(html,'Документы_практики_'+(schedule.group||'группа')+'.doc');
+ downloadDocxBlob(docxSheetsToPackage(sheets,sheets.map((_,i)=>docOrientation(i))),'Документы_практики_'+(schedule.group||'группа')+'.docx');
 }
 
 function repairStaleAssignments(){
