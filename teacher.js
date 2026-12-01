@@ -1061,25 +1061,39 @@ function previewPortalDocs(){
  if(!schedule.slots.length){host.innerHTML='<p class="muted">Сначала загрузите график.</p>';return}
  host.innerHTML=portalDocsHtml();
 }
-/* Печать/PDF в изолированном iframe: страница не перестраивается, а в диалоге
-   печати можно выбрать «Сохранить как PDF» — шрифты и Cyrillic сохраняются корректно. */
+/* Печать/PDF в отдельном окне: Chrome надёжно применяет ориентацию @page
+   (портрет/альбом по листам) именно в отдельном window, а не в скрытом iframe.
+   В диалоге печати можно выбрать принтер или «Сохранить как PDF». */
 function openPrintFrame(html){
- const old=document.getElementById('portalPrintFrame');if(old)old.remove();
- const fr=document.createElement('iframe');fr.id='portalPrintFrame';
- fr.setAttribute('aria-hidden','true');
- fr.style.cssText='position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
- document.body.appendChild(fr);
- const d=fr.contentDocument;d.open();d.write(html);d.close();
- setTimeout(()=>{try{fr.contentWindow.focus();fr.contentWindow.print()}catch(e){$('notice').innerHTML='<span class="danger">Не удалось открыть окно печати: '+esc(e.message)+'</span>'}},400);
+ const win=window.open('','_blank','width=1100,height=800');
+ if(!win){
+  /* Всплывающее окно заблокировано — пробуем iframe, затем объясняем. */
+  const old=document.getElementById('portalPrintFrame');if(old)old.remove();
+  const fr=document.createElement('iframe');fr.id='portalPrintFrame';
+  fr.setAttribute('aria-hidden','true');
+  fr.style.cssText='position:fixed;right:0;bottom:0;width:210mm;height:297mm;border:0;left:-9999px';
+  document.body.appendChild(fr);
+  const d=fr.contentDocument;d.open();d.write(html);d.close();
+  setTimeout(()=>{try{fr.contentWindow.focus();fr.contentWindow.print()}catch(e){}},600);
+  $('notice').innerHTML='<span class="danger">Браузер заблокировал окно печати. Разрешите всплывающие окна для этого сайта (иконка в адресной строке) и повторите — тогда ориентация листов будет точной.</span>';
+  return;
+ }
+ win.document.open();win.document.write(html);win.document.close();
+ win.document.title='Документы практики';
+ setTimeout(()=>{try{win.focus();win.print()}catch(e){}},600);
 }
-/* Все листы печатаются в альбомной ориентации (A4 landscape): так тематический
-   план и ведомость с 20+ темами и длинными названиями вмещаются на один лист.
-   Шрифты и отступы компактные — высота страницы рассчитана на ~30 строк таблицы. */
-function printFrameCss(){return `@page{size:A4 landscape;margin:8mm 10mm}
+/* Лист 1 (учёт прохождения) — портрет A4, листы 2-3 (тематический план,
+   ведомость) — альбомные: длинные названия тем вмещаются на один лист.
+   Каждый лист — отдельная страница через page-break. */
+function printFrameCss(){return `@page{size:A4 portrait;margin:14mm 15mm}
+ @page portrait-sheet{size:A4 portrait;margin:14mm 15mm}
+ @page landscape-sheet{size:A4 landscape;margin:8mm 10mm}
  html,body{height:auto}
- body{font:10pt/1.18 'Times New Roman',Times,serif;color:#000;margin:0}
+ body{font:10pt/1.2 'Times New Roman',Times,serif;color:#000;margin:0}
  .sheet{page-break-after:always;break-after:page}
  .sheet:last-child{page-break-after:auto;break-after:auto}
+ .portrait{page:portrait-sheet}
+ .landscape{page:landscape-sheet}
  h2{font-size:12.5pt;text-align:center;margin:0 0 6pt}
  h3{font-size:11pt;margin:5pt 0 3pt}
  p{margin:4pt 0;text-align:justify}
@@ -1087,17 +1101,16 @@ function printFrameCss(){return `@page{size:A4 landscape;margin:8mm 10mm}
  th,td{border:1px solid #000;padding:1.5pt 3pt;vertical-align:top;word-wrap:break-word;overflow-wrap:break-word}
  th{background:#f0f0f0;text-align:center}
  tr{break-inside:avoid}
- .responsible-name{font-weight:700}
- col.c-n{width:26pt}col.c-date{width:70pt}col.c-hours{width:42pt}`}
+ .responsible-name{font-weight:700}`}
 function portalDocsFullHtml(){
  return `<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>Документы практики</title><style>${printFrameCss()}</style></head><body>`+
-  portalDocSheets().map(s=>`<section class="sheet">${s}</section>`).join('')+
+  portalDocSheets().map((s,i)=>`<section class="sheet ${i===0?'portrait':'landscape'}">${s}</section>`).join('')+
   '</body></html>';
 }
 function trackingDocsFullHtml(){
  return `<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>Учёт прохождения практики</title><style>${printFrameCss()}</style></head><body>`+
-  `<section class="sheet">${sheetHeader()}${attendanceSheetHtml()}</section>`+
-  `<section class="sheet">${gradeSheetHtml()}</section></body></html>`;
+  `<section class="sheet landscape">${sheetHeader()}${attendanceSheetHtml()}</section>`+
+  `<section class="sheet landscape">${gradeSheetHtml()}</section></body></html>`;
 }
 function printPortalDocs(){openPrintFrame(portalDocsFullHtml());pdfHint()}
 function printPortalDocsPdf(){openPrintFrame(portalDocsFullHtml());pdfHint('Документы практики')}
@@ -1109,15 +1122,16 @@ function downloadPortalDocsDoc(){
  const sheets=portalDocSheets();
  const html=`<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"><title>Документы практики</title>
  <!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View></w:WordDocument></xml><![endif]-->
- <style>@page{size:297mm 210mm;mso-page-orientation:landscape;margin:10mm 12mm}
- @page landscape{size:297mm 210mm;mso-page-orientation:landscape;margin:10mm 12mm}
+ <style>@page portrait-sheet{size:210mm 297mm;mso-page-orientation:portrait;margin:14mm 15mm}
+ @page landscape-sheet{size:297mm 210mm;mso-page-orientation:landscape;margin:10mm 12mm}
  body{font-family:'Times New Roman',serif;font-size:10pt;line-height:1.2}
  h2{font-size:12.5pt;text-align:center;margin:0 0 6pt}p{margin:4pt 0;text-align:justify}
  table{border-collapse:collapse;width:100%;table-layout:fixed;font-size:8.5pt}
  th,td{border:1px solid #000;padding:1.5pt 3pt;vertical-align:top;word-wrap:break-word}
  th{background:#f0f0f0;text-align:center}
- .sheet{page:landscape;page-break-after:always}.sheet:last-child{page-break-after:auto}</style></head><body>
- ${sheets.map(s=>`<div class="sheet">${s}</div>`).join('')}
+ .sheet{page-break-after:always}.sheet:last-child{page-break-after:auto}
+ .sheet.portrait{page:portrait-sheet}.sheet.landscape{page:landscape-sheet}</style></head><body>
+ ${sheets.map((s,i)=>`<div class="sheet ${i===0?'portrait':'landscape'}">${s}</div>`).join('')}
  </body></html>`;
  const blob=new Blob(['\ufeff',html],{type:'application/msword;charset=utf-8'});
  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='Документы_практики_'+(schedule.group||'группа').replace(/[^\p{L}\p{N}._-]+/gu,'_')+'.doc';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500);
