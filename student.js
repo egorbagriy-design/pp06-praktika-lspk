@@ -113,6 +113,7 @@ function downloadDayWord(dayIndex){
  ${paragraph('Результат / созданные файлы / доказательства:',rec.result)}
  ${paragraph('Проблемы и способы решения:',rec.issues)}
  ${paragraph('Вывод по дню:',rec.conclusion)}
+ ${blocksToHtml(dayBlocks(i))}
  <div class="signatures">
  <p>Руководитель практики от организации: ${esc(st.orgSupervisor||'________________')} __________________</p>
  <p>Руководитель практики от колледжа: ${esc(st.collegeSupervisor||'________________')} __________________</p>
@@ -135,6 +136,7 @@ function printCurrentDay(){
  `<h3>Результат / созданные файлы / доказательства</h3><p>${esc(rec.result||'Не заполнено').replaceAll('\n','<br>')}</p>`+
  `<h3>Проблемы и способы решения</h3><p>${esc(rec.issues||'Не заполнено').replaceAll('\n','<br>')}</p>`+
  `<h3>Вывод по дню</h3><p>${esc(rec.conclusion||'Не заполнено').replaceAll('\n','<br>')}</p>`+
+ blocksToHtml(dayBlocks(st.day))+
  `<p>Руководитель практики от организации: ${esc(st.orgSupervisor||'________________')} __________________</p>`+
  `<p>Руководитель практики от колледжа: ${esc(st.collegeSupervisor||'________________')} __________________</p>`;
  $('printArea').innerHTML=paper(content);
