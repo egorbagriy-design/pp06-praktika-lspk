@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Универсальный конфигуратор производственной практики</title>
-<link rel="stylesheet" href="style.css?v=20261201b">
+<link rel="stylesheet" href="style.css?v=20261201e">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 </head>
@@ -151,18 +151,22 @@
 
 <section class="box" id="portalDocsSection">
   <h2>9. Документы в формате студенческого портала</h2>
-  <p class="muted">Формирует три листа точно как в студенческой версии: «Учёт прохождения практики» (календарь с ответственными), «Тематический план и содержание» (таблица тем с датами), «Ведомость учёта выполнения практики» (оценки + ответственные). Данные берутся из утверждённого графика и распределения преподавателей.</p>
+  <p class="muted">Формирует пять листов: «Учёт прохождения практики» (календарь с ответственными), «Тематический план и содержание» (таблица тем с датами), «Ведомость учёта выполнения практики» (оценки + ответственные), «График производственной практики» (по темам, с распределением часов по преподавателям), «Календарный график» (по дням, с часами/лимитом преподавателей и ответственным за отметку). Данные берутся из утверждённого графика и распределения преподавателей.</p>
   <div class="toolbar">
     <button onclick="previewPortalDocs()">Предпросмотр документов</button>
-    <button class="alt" onclick="printPortalDocs()">Печать</button>
-    <button class="alt" onclick="printPortalDocsPdf()">Сохранить в PDF</button>
-    <button class="alt" onclick="downloadPortalDocsDoc()">Word: все 3 листа</button>
+    <button class="alt" onclick="printPortalDocs()">Печать всех листов</button>
+    <button class="alt" onclick="printPortalDocsPdf()">Сохранить все в PDF</button>
+    <button class="alt" onclick="downloadPortalDocsDoc()">Word: все 5 листов</button>
     <button class="alt" onclick="printSingleDoc(0)">Печать: учёт (книжная)</button>
     <button class="alt" onclick="printSingleDoc(1)">Печать: темплан (альбом)</button>
     <button class="alt" onclick="printSingleDoc(2)">Печать: ведомость (альбом)</button>
+    <button class="alt" onclick="printSingleDoc(3)">Печать: график по темам (альбом)</button>
+    <button class="alt" onclick="printSingleDoc(4)">Печать: календарный график (альбом)</button>
     <button class="alt" onclick="downloadSingleDocDoc(0)">Word: учёт</button>
     <button class="alt" onclick="downloadSingleDocDoc(1)">Word: темплан</button>
     <button class="alt" onclick="downloadSingleDocDoc(2)">Word: ведомость</button>
+    <button class="alt" onclick="downloadSingleDocDoc(3)">Word: график по темам</button>
+    <button class="alt" onclick="downloadSingleDocDoc(4)">Word: календарный график</button>
   </div>
   <div id="portalDocsPreview"></div>
 </section>
@@ -215,8 +219,8 @@
 </section>
 </div>
 
-<script src="pp-data.js"></script>
-<script src="teacher-auth.js"></script>
-<script src="teacher.js"></script>
-<script src="github-publish.js"></script>
+<script src="pp-data.js?v=20261201e"></script>
+<script src="teacher-auth.js?v=20261201e"></script>
+<script src="teacher.js?v=20261201e"></script>
+<script src="github-publish.js?v=20261201e"></script>
 </body></html>

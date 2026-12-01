@@ -187,6 +187,12 @@ function distribute(){
   if(model.method==='balanced'&&chunks.length>1)chunks.sort((a,b)=>a.count-b.count);
   let pos=0;for(const ch of chunks)for(let k=0;k<ch.count;k++)owners[ids[pos++]]=ch.name;
  });
+ /* Если examOwner='auto' — записываем фактического принимающего,
+    чтобы ручной импорт/редактирование не «забывали» его. */
+ if(model.examOwner==='auto'){
+  const auto=creditOwnerName();
+  if(auto){model.examOwner=auto;const sel=$('examOwner');if(sel)sel.value=auto}
+ }
  model.assignments=owners;model.approved=false;assignmentRepairNotice='';persist();teachersUI();stats();calendarUI();themeUI();detailUI();
  const after=check();$('notice').innerHTML=after.errors.length?'<span class="danger">'+after.errors.map(esc).join(' · ')+'</span>':'<span class="ok">График рассчитан. Ни один преподаватель не превышает свой дневной лимит.</span>';
 }
@@ -968,13 +974,47 @@ function dayResponsible(di){
  /* День с дифференцированным зачётом подписывает принимающий зачёт,
     а не преподаватель с наибольшим числом часов в этом дне. */
  if(schedule.slots.some((s,i)=>s.day===di&&isDifferentiatedCredit(s))){
-  const owner=creditOwnerName();
+  const owner=creditOwnerName()||String(model.assignments[creditSlotIndex()]||'').trim();
   if(owner)return owner;
  }
  const acc={};
  schedule.slots.forEach((s,i)=>{if(s.day!==di)return;const n=model.assignments[i]||'';if(n)acc[n]=(acc[n]||0)+1});
  const best=Object.entries(acc).sort((a,b)=>b[1]-a[1])[0];
  return best?best[0]:'';
+}
+/* Часы преподавателей внутри одной темы — для колонок «Руководитель практики»
+   и «Преподаватели (часы / лимит)»: считается по фактическим назначениям. */
+function topicTeacherLines(ti){
+ const acc={};
+ schedule.slots.forEach((s,i)=>{if(s.topic!==ti)return;const n=model.assignments[i]||'';if(n)acc[n]=(acc[n]||0)+1});
+ return Object.entries(acc).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],'ru'))
+  .map(([n,h])=>'<span class="responsible-name">'+esc(n)+'</span> — '+h+' ч').join('<br>');
+}
+/* Даты темы в виде «01.12.2026 (4 ч)» — по одной строке на дату. */
+function topicDateCell(ti){
+ const acc=new Map();
+ schedule.slots.forEach(s=>{if(s.topic!==ti)return;acc.set(s.date,(acc.get(s.date)||0)+1)});
+ return [...acc.entries()].sort((a,b)=>String(a[0]).localeCompare(String(b[0])))
+  .map(([d,h])=>esc(fmtDate(d))+' ('+h+' ч)').join('<br>');
+}
+/* Часы преподавателей в дне с их дневным лимитом: «Имя: 3 / 4 ч». */
+function dayTeacherLimitLines(di){
+ const acc={};
+ schedule.slots.forEach((s,i)=>{if(s.day!==di)return;const n=model.assignments[i]||'';if(!n||isDifferentiatedCredit(s))return;acc[n]=(acc[n]||0)+1});
+ const rows=Object.entries(acc).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],'ru')).map(([n,h])=>{
+  const t=teacherList().find(p=>p.name===n);
+  const cap=t?effectiveCap(t):dailyMax();
+  return '<span class="responsible-name">'+esc(n)+'</span>: '+h+' / '+cap+' ч';
+ });
+ const credit=creditTeacherForDay(di);
+ if(credit&&credit.name)rows.push('<span class="responsible-name">'+esc(credit.name)+'</span>: 1 / '+ (function(){const t=teacherList().find(p=>p.name===credit.name);return t?effectiveCap(t):dailyMax()})() +' ч <i>(зачёт)</i>');
+ return rows.join('<br>')||'_______________';
+}
+/* Суммарная фактическая нагрузка по преподавателям (по назначениям). */
+function actualTeacherTotals(){
+ const acc={};
+ model.assignments.forEach((n,i)=>{if(n&&schedule.slots[i])acc[n]=(acc[n]||0)+1});
+ return teacherList().map(t=>[t.name,acc[t.name]||0]);
 }
 function topicResponsible(ti){
  const acc={};
@@ -1043,7 +1083,39 @@ function portalDocSheets(){
  const sheet3=`<h2>ВЕДОМОСТЬ УЧЁТА ВЫПОЛНЕНИЯ ${practiceKindWord().toUpperCase()} ПРАКТИКИ</h2><p>Студент: ${studentLine} · Группа: ${esc(schedule.group||'________')}</p>`+
   portalTable(['№','Виды работ и темы','Часы','Оценка','Ответственный / подпись'],gradeRows,[4,48,7,8,33])+
   `<p>Дата: ${new Date().toLocaleDateString('ru-RU')} · Итоговая оценка: __________</p><p>Преподаватель, принимающий дифференцированный зачёт: ${creditOwner?esc(creditOwner):'_________________________'}&nbsp; _______________________________</p>`;
- return [sheet1,sheet2,sheet3];
+ /* Лист 4 — график производственной практики по темам (как в образце DOCX):
+    шапка «Согласовано / Утверждено», руководитель практики построчно с часами,
+    строка ИТОГО и распределение часов по преподавателям. */
+ const graphRows=schedule.topics.map((t,ti)=>{
+  const hours=schedule.slots.filter(s=>s.topic===ti).length;
+  return [ti+1,esc(topicLabel(ti)),hours,topicDateCell(ti),topicTeacherLines(ti)||'_______________'];
+ });
+ graphRows.push(['','<b>ИТОГО</b>','<b>'+total+'</b>','','']);
+ const totals=actualTeacherTotals();
+ const totalLine=totals.reduce((a,[,h])=>a+h,0);
+ const sheet4=`<p class="approve-row"><b>«Согласовано»</b>&nbsp;&nbsp;&nbsp;&nbsp;<b>«Утверждено»</b></p>`+
+  `<p>Заместитель директора по УР ____________________ / ________________ / &nbsp;&nbsp;&nbsp;&nbsp; Директор ____________________ / ________________ /</p>`+
+  `<h2>ГРАФИК ${practiceKindWord().toUpperCase()} ПРАКТИКИ</h2><p>${esc(schedule.title)}</p>`+
+  `<p>Группа ${esc(schedule.group||'________')} &nbsp;&nbsp; Период ${datesLabel()} &nbsp;&nbsp; Всего ${total} часов</p>`+
+  portalTable(['№ темы','Виды работы, темы','Объём, часов','Дата проведения','Руководитель практики (часы по теме)'],graphRows,[5,40,8,19,28])+
+  `<p>Ответственный за организацию, проведение и контроль практики: ________________________________</p>`+
+  `<p><b>Распределение часов по преподавателям:</b></p>`+
+  (totals.length?totals.map(([n,h])=>`<p><span class="responsible-name">${esc(n)}</span> — ${h} ч</p>`).join(''):'<p>_____________________ — ____ ч</p>')+
+  `<p>Проверено: ${totalLine} ч из ${total} ч назначено.</p>`;
+ /* Лист 5 — календарный график по дням: темы дня, часы преподавателей
+    с дневным лимитом и ответственный за отметку. */
+ const calRows=schedule.days.map((d,di)=>{
+  const hours=schedule.slots.filter(s=>s.day===di).length;
+  const topics=dayTopics(di).map(t=>esc(topicLabel(t.id))+' ('+t.hours+' ч)').join('<br>')||'—';
+  const resp=dayResponsible(di);
+  return [esc(fmtDate(d.date)),hours,topics,dayTeacherLimitLines(di),`<span class="responsible-name">${resp?esc(resp):'_______________'}</span>`];
+ });
+ const sheet5=`<h2>КАЛЕНДАРНЫЙ ГРАФИК ${practiceKindWord().toUpperCase()} ПРАКТИКИ</h2>`+
+  `<p>${esc(schedule.title)} · Группа ${esc(schedule.group||'________')} · ${total} часов</p>`+
+  portalTable(['Дата','Часов','Темы дня','Преподаватели (часы / лимит)','Ответственный за отметку'],calRows,[11,6,36,29,18])+
+  `<p><b>Итого: ${total} часов.</b> Период: ${datesLabel()}.</p>`+
+  (creditOwner?`<p>Преподаватель, принимающий дифференцированный зачёт: <span class="responsible-name">${esc(creditOwner)}</span> &nbsp; _______________________________</p>`:'');
+ return [sheet1,sheet2,sheet3,sheet4,sheet5];
 }
 /* ФИО преподавателя, принимающего дифференцированный зачёт: явный выбор из формы,
    иначе — основной руководитель (наибольшая нагрузка). Назначения часов здесь
@@ -1104,14 +1176,15 @@ function printFrameCss(){return `@page{size:A4 portrait;margin:14mm 15mm}
  th,td{border:1px solid #000;padding:1.5pt 3pt;vertical-align:top;word-wrap:break-word;overflow-wrap:break-word}
  th{background:#f0f0f0;text-align:center}
  tr{break-inside:auto}
+ .approve-row{text-align:left;margin-bottom:0}
  .responsible-name{font-weight:700}`}
 function portalDocsFullHtml(){
  return `<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>Документы практики</title><style>${printFrameCss()}</style></head><body>`+
   portalDocSheets().map((s,i)=>`<section class="sheet ${i===0?'portrait':'landscape'}">${s}</section>`).join('')+
   '</body></html>';
 }
-/* Имена и ориентация листов: лист 1 — портрет, листы 2-3 — альбом. */
-const PORTAL_DOC_TITLES=['Учёт прохождения','Тематический план','Ведомость'];
+/* Имена и ориентация листов: лист 1 — портрет, листы 2-5 — альбом. */
+const PORTAL_DOC_TITLES=['Учёт прохождения','Тематический план','Ведомость','График по темам','Календарный график'];
 function docOrientation(i){return i===0?'portrait':'landscape'}
 /* Ключевое отличие от «всех трёх листов»: в файле/окне ровно один документ,
    поэтому и Chrome, и Word безусловно применяют его ориентацию. */
