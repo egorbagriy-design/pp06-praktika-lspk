@@ -1004,7 +1004,9 @@ function topicLabel(ti){
    длинным названиям тем «съедать» столбцы с часами и датами. */
 function portalTable(headers,rows,widths){
  const cols=(widths&&widths.length===headers.length?widths:headers.map(()=>Math.round(100/headers.length)));
- return '<table><colgroup>'+cols.map(w=>`<col style="width:${w}%">`).join('')+'</colgroup><thead><tr>'+headers.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(c=>'<td>'+c+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
+ /* Ширины дублируются и в <col>, и в <th>: Word игнорирует colgroup,
+    но применяет ширину из заголовка таблицы. */
+ return '<table><colgroup>'+cols.map(w=>`<col style="width:${w}%">`).join('')+'</colgroup><thead><tr>'+headers.map((h,i)=>`<th style="width:${cols[i]}%">`+h+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(c=>'<td>'+c+'</td>').join('')+'</tr>')+'</tbody></table>';
 }
 function portalDocSheets(){
  const total=totalHours(),roster=rosterList();
@@ -1054,7 +1056,8 @@ function creditOwnerName(){
  return autoCreditOwner();
 }
 function portalDocsHtml(){
- return portalDocSheets().map((s,i)=>`<div class="doc-preview-header">Документ ${i+1} из 3</div><section class="box paper pp06-portal-doc">${s}</section>`).join('');
+ return portalDocSheets().map((s,i)=>`<div class="doc-preview-header">${PORTAL_DOC_TITLES[i]} · ${docOrientation(i)==='landscape'?'альбомная (landscape)':'книжная (portrait)'} ориентация
+  <span style="float:right"><button class="alt" onclick="printSingleDoc(${i})">Печать / PDF этого листа</button> <button class="alt" onclick="downloadSingleDocDoc(${i})">Word этого листа</button></span></div><section class="box paper pp06-portal-doc">${s}</section>`).join('');
 }
 function previewPortalDocs(){
  const host=$('portalDocsPreview');if(!host)return;
@@ -1097,15 +1100,60 @@ function printFrameCss(){return `@page{size:A4 portrait;margin:14mm 15mm}
  h2{font-size:12.5pt;text-align:center;margin:0 0 6pt}
  h3{font-size:11pt;margin:5pt 0 3pt}
  p{margin:4pt 0;text-align:justify}
- table{border-collapse:collapse;width:100%;table-layout:fixed;font-size:8.5pt}
+ table{border-collapse:collapse;width:100%;table-layout:fixed;font-size:8.5pt;page-break-inside:auto}
+ thead{display:table-header-group}
+ tbody{display:table-row-group}
  th,td{border:1px solid #000;padding:1.5pt 3pt;vertical-align:top;word-wrap:break-word;overflow-wrap:break-word}
  th{background:#f0f0f0;text-align:center}
- tr{break-inside:avoid}
+ tr{break-inside:auto}
  .responsible-name{font-weight:700}`}
 function portalDocsFullHtml(){
  return `<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>Документы практики</title><style>${printFrameCss()}</style></head><body>`+
   portalDocSheets().map((s,i)=>`<section class="sheet ${i===0?'portrait':'landscape'}">${s}</section>`).join('')+
   '</body></html>';
+}
+/* Имена и ориентация листов: лист 1 — портрет, листы 2-3 — альбом. */
+const PORTAL_DOC_TITLES=['Учёт прохождения','Тематический план','Ведомость'];
+function docOrientation(i){return i===0?'portrait':'landscape'}
+/* Ключевое отличие от «всех трёх листов»: в файле/окне ровно один документ,
+   поэтому и Chrome, и Word безусловно применяют его ориентацию. */
+function singleDocCss(orient){
+ const portrait=orient!=='landscape';
+ const size=portrait?'A4 portrait':'A4 landscape';
+ const margin=portrait?'14mm 15mm':'8mm 10mm';
+ return printFrameCss().replace(/@page\{[^}]*\}/,`@page{size:${size};margin:${margin}}`)
+  +' .sheet{page-break-after:auto;break-after:auto}';
+}
+function singleDocWordCss(orient){
+ const portrait=orient!=='landscape';
+ const size=portrait?'210mm 297mm':'297mm 210mm';
+ const o=portrait?'portrait':'landscape';
+ const margin=portrait?'14mm 15mm':'10mm 12mm';
+ return `@page{size:${size};mso-page-orientation:${o};margin:${margin}}`;
+}
+function printSingleDoc(i){
+ const sheet=portalDocSheets()[i];if(!sheet)return;
+ const orient=docOrientation(i);
+ openPrintFrame(`<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>${PORTAL_DOC_TITLES[i]}</title><style>${singleDocCss(orient)}</style></head><body><section class="sheet">${sheet}</section></body></html>`);
+ pdfHint(PORTAL_DOC_TITLES[i]+' ('+(orient==='landscape'?'альбомная':'книжная')+' ориентация)');
+}
+function downloadSingleDocDoc(i){
+ const sheet=portalDocSheets()[i];if(!sheet)return;
+ const orient=docOrientation(i);
+ const html=`<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"><title>${PORTAL_DOC_TITLES[i]}</title>
+ <!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View></w:WordDocument></xml><![endif]-->
+ <style>${singleDocWordCss(orient)}
+ body{font-family:'Times New Roman',serif;font-size:10pt;line-height:1.2}
+ h2{font-size:12.5pt;text-align:center;margin:0 0 6pt}p{margin:4pt 0;text-align:justify}
+ table{border-collapse:collapse;width:100%;table-layout:fixed;font-size:8.5pt}
+ th,td{border:1px solid #000;padding:1.5pt 3pt;vertical-align:top;word-wrap:break-word}
+ th{background:#f0f0f0;text-align:center}
+ .responsible-name{font-weight:700}</style></head><body>${sheet}</body></html>`;
+ downloadDocBlob(html,(schedule.group||'группа')+'_'+PORTAL_DOC_TITLES[i]+'.doc');
+}
+function downloadDocBlob(html,name){
+ const blob=new Blob(['\ufeff',html],{type:'application/msword;charset=utf-8'});
+ const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name.replace(/[^\p{L}\p{N}._-]+/gu,'_');a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500);
 }
 function trackingDocsFullHtml(){
  return `<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>Учёт прохождения практики</title><style>${printFrameCss()}</style></head><body>`+
@@ -1120,6 +1168,9 @@ function pdfHint(what){
 }
 function downloadPortalDocsDoc(){
  const sheets=portalDocSheets();
+ /* Word надёжнее всего понимает собственный тег разрыва страницы,
+    а не только CSS page-break, поэтому вставляем оба варианта. */
+ const pageBreak="<br clear=all style='mso-special-character:line-break;page-break-before:always'>";
  const html=`<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"><title>Документы практики</title>
  <!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View></w:WordDocument></xml><![endif]-->
  <style>@page portrait-sheet{size:210mm 297mm;mso-page-orientation:portrait;margin:14mm 15mm}
@@ -1131,10 +1182,9 @@ function downloadPortalDocsDoc(){
  th{background:#f0f0f0;text-align:center}
  .sheet{page-break-after:always}.sheet:last-child{page-break-after:auto}
  .sheet.portrait{page:portrait-sheet}.sheet.landscape{page:landscape-sheet}</style></head><body>
- ${sheets.map((s,i)=>`<div class="sheet ${i===0?'portrait':'landscape'}">${s}</div>`).join('')}
+ ${sheets.map((s,i)=>`<div class="sheet ${i===0?'portrait':'landscape'}">${s}</div>${i<sheets.length-1?pageBreak:''}`).join('')}
  </body></html>`;
- const blob=new Blob(['\ufeff',html],{type:'application/msword;charset=utf-8'});
- const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='Документы_практики_'+(schedule.group||'группа').replace(/[^\p{L}\p{N}._-]+/gu,'_')+'.doc';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500);
+ downloadDocBlob(html,'Документы_практики_'+(schedule.group||'группа')+'.doc');
 }
 
 function repairStaleAssignments(){

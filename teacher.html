@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Универсальный конфигуратор производственной практики</title>
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=20261201b">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 </head>
@@ -156,7 +156,13 @@
     <button onclick="previewPortalDocs()">Предпросмотр документов</button>
     <button class="alt" onclick="printPortalDocs()">Печать</button>
     <button class="alt" onclick="printPortalDocsPdf()">Сохранить в PDF</button>
-    <button class="alt" onclick="downloadPortalDocsDoc()">Скачать Word (.doc)</button>
+    <button class="alt" onclick="downloadPortalDocsDoc()">Word: все 3 листа</button>
+    <button class="alt" onclick="printSingleDoc(0)">Печать: учёт (книжная)</button>
+    <button class="alt" onclick="printSingleDoc(1)">Печать: темплан (альбом)</button>
+    <button class="alt" onclick="printSingleDoc(2)">Печать: ведомость (альбом)</button>
+    <button class="alt" onclick="downloadSingleDocDoc(0)">Word: учёт</button>
+    <button class="alt" onclick="downloadSingleDocDoc(1)">Word: темплан</button>
+    <button class="alt" onclick="downloadSingleDocDoc(2)">Word: ведомость</button>
   </div>
   <div id="portalDocsPreview"></div>
 </section>
