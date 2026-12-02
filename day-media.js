@@ -217,3 +217,9 @@ function dmDialogClose(){
  var o=document.querySelector('.dm-dialog-overlay');
  if(o)o.remove();
 }
+
+/* Авто-рендер: вызывается после полной загрузки страницы и всех скриптов. */
+(function(){
+ var el=document.getElementById('dayMedia');
+ if(el)renderDayMedia();
+})();
