@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Универсальный конфигуратор производственной практики</title>
-<link rel="stylesheet" href="style.css?v=20261201g">
+<link rel="stylesheet" href="style.css?v=20261202a">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 </head>
@@ -87,6 +87,9 @@
     <div class="field"><label>Метод распределения</label><select id="method" onchange="save()"><option value="balanced">Равномерно по дням с учётом лимитов</option><option value="sequential">Последовательные блоки, с учётом лимитов</option></select></div>
     <div class="field"><label>Ответственный за итоговый зачёт</label><select id="examOwner"><option value="auto">По алгоритму</option></select></div>
   </div>
+  <div class="field"><label>Руководитель практики от организации (для ведомости)</label><input type="text" id="orgSupervisor" placeholder="ФИО руководителя от организации" oninput="saveOrgSupervisor()"></div>
+  <p class="muted">Фамилия из этого поля подставляется в колонку «Ответственный / подпись» ведомости учёта выполнения — этот руководитель расписывается за все темы. Только тема дифференцированного зачёта остаётся за преподавателем, принимающим зачёт. Можно не вписывать вручную: загрузите резервную копию профиля студента (<b>PP06_Иванов_И_И_backup.json</b> из раздела «Экспорт/импорт» на его странице) — ФИО руководителя от организации и фамилия студента подставятся автоматически.</p>
+  <label class="pill">Импорт профиля студента (JSON) <input type="file" accept=".json" onchange="importStudentProfile(this.files[0])" style="width:250px"></label>
   <button onclick="distribute()">Рассчитать график преподавателей</button>
   <button class="alt" onclick="save()">Сохранить черновик</button>
   <button class="alt" onclick="exportConfig(false)">Скачать черновик JSON</button>
@@ -219,8 +222,8 @@
 </section>
 </div>
 
-<script src="pp-data.js?v=20261201g"></script>
-<script src="teacher-auth.js?v=20261201g"></script>
-<script src="teacher.js?v=20261201g"></script>
-<script src="github-publish.js?v=20261201g"></script>
+<script src="pp-data.js?v=20261202a"></script>
+<script src="teacher-auth.js?v=20261202a"></script>
+<script src="teacher.js?v=20261202a"></script>
+<script src="github-publish.js?v=20261202a"></script>
 </body></html>

@@ -3,7 +3,7 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const clone=x=>JSON.parse(JSON.stringify(x));
 let schedule={title:BASE.title,group:BASE.group,year:BASE.year,days:clone(BASE.days),topics:clone(BASE.topics),slots:clone(BASE.slots),source:BASE.source||'Встроенный график ПМ.06'};
-let model={teachers:[{name:'Багрий Е.Н.',hours:32,maxPerDay:6},{name:'',hours:0,maxPerDay:6},{name:'',hours:0,maxPerDay:6}],assignments:[],method:'balanced',examOwner:'auto',approved:false,dailyMin:6,dailyMax:8,workDays:'5',strictDayHours:true,students:[],attendance:{},grades:{}};
+let model={teachers:[{name:'Багрий Е.Н.',hours:32,maxPerDay:6},{name:'',hours:0,maxPerDay:6},{name:'',hours:0,maxPerDay:6}],assignments:[],method:'balanced',examOwner:'auto',approved:false,dailyMin:6,dailyMax:8,workDays:'5',strictDayHours:true,students:[],attendance:{},grades:{},orgSupervisor:'',collegeSupervisor:''};
 let importedTables=[],importedFileName='',importedRows=[],assignmentRepairNotice='';
 try{
  const saved=JSON.parse(localStorage.getItem(STORAGE));
@@ -98,6 +98,37 @@ function teachersUI(){
  <button class="alt" onclick="removeTeacher(${i})">Удалить</button></div>`).join('');
  const opts='<option value="auto">По алгоритму</option>'+teacherList().map(t=>`<option value="${esc(t.name)}">${esc(t.name)}</option>`).join('');
  $('examOwner').innerHTML=opts;$('examOwner').value=model.examOwner||'auto';$('method').value=model.method||'balanced';
+ if($('orgSupervisor'))$('orgSupervisor').value=model.orgSupervisor||'';
+}
+/* Руководитель практики от организации — берётся из профиля студента
+   (поле «Руководитель практики от организации» в студенческом портале) и
+   подставляется в ведомость учёта выполнения вместо преподавателя колледжа. */
+function saveOrgSupervisor(){
+ model.orgSupervisor=String($('orgSupervisor')?.value||'').trim();
+ persist();
+ if($('portalDocsPreview')&&$('portalDocsPreview').innerHTML)previewPortalDocs();
+}
+async function importStudentProfile(file){
+ if(!file)return;
+ try{
+  const obj=JSON.parse(await file.text());
+  const s=obj&&obj.type==='PP06_STUDENT'?obj.st:null;
+  if(!s)throw Error('Это не резервная копия профиля студента (ожидается файл PP06_..._backup.json)');
+  const org=String(s.orgSupervisor||'').trim();
+  const college=String(s.collegeSupervisor||'').trim();
+  const fio=String(s.fio||'').trim();
+  if(!org&&!fio)throw Error('В профиле студента не заполнены ФИО и руководитель от организации');
+  if(org)model.orgSupervisor=org;
+  if(college)model.collegeSupervisor=college;
+  if(fio&&!model.students.some(x=>String(x||'').trim().toLowerCase()===fio.toLowerCase())){
+   model.students=[...model.students,fio];
+   if($('studentsList'))$('studentsList').value=model.students.join('\n');
+  }
+  persist();
+  if($('orgSupervisor'))$('orgSupervisor').value=model.orgSupervisor||'';
+  studentsUI();attendanceUI();gradeUI();summaryUI();previewPortalDocs();
+  $('notice').innerHTML='<span class="ok">Профиль студента загружен: '+esc(fio||'—')+' · руководитель от организации '+esc(org||'не указан')+(college?' · руководитель от колледжа '+esc(college):'')+'</span>';
+ }catch(e){alert('Ошибка импорта профиля студента: '+e.message)}
 }
 function teacherEdit(i,k,v){model.teachers[i][k]=k==='name'?v:Number(v);invalidate();}
 function loadLimitsEdit(){
@@ -1071,18 +1102,24 @@ function portalDocSheets(){
  const sheet2=`<h2>ТЕМАТИЧЕСКИЙ ПЛАН И СОДЕРЖАНИЕ ${practiceKindWord().toUpperCase()} ПРАКТИКИ</h2><p>ФИО: ${studentLine} · Группа: ${esc(schedule.group||'________')}</p>`+
   portalTable(['№','Тема задания','Часы','Дата'],themeRows,[4,56,8,32])+
   `<p><b>Всего: ${total} часов${credit?', включая дифференцированный зачёт — 1 час':''}.</b></p>`;
- /* Лист 3 — ведомость учёта выполнения: ответственный по теме берётся из дней
-    (как распределено фактически), а внизу подписывает принимающий зачёт. */
+ /* Лист 3 — ведомость учёта выполнения: по всем темам расписывается руководитель
+    практики от организации (его студент вписывает в своём профиле), и только
+    тема дифференцированного зачёта остаётся за принимающим зачёт преподавателем. */
  const creditOwner=creditOwnerName();
+ const orgLeader=String(model.orgSupervisor||'').trim();
  const gradeRows=schedule.topics.map((t,ti)=>{
   const hours=schedule.slots.filter(s=>s.topic===ti).length;
-  const resp=topicResponsible(ti);
+  const isCredit=schedule.slots.some(s=>s.topic===ti&&isDifferentiatedCredit(s));
+  const resp=isCredit?(creditOwner||orgLeader):orgLeader;
   const mark=roster.length===1?(model.grades[grKey(0,ti)]||'______'):'______';
-  return [ti+1,esc(topicLabel(ti)),hours,esc(mark),`<span class="responsible-name">${resp?esc(resp):'_______________'}</span> &nbsp; __________`];
+  const note=isCredit&&orgLeader&&creditOwner&&creditOwner!==orgLeader?' <i>(зачёт)</i>':'';
+  return [ti+1,esc(topicLabel(ti)),hours,esc(mark),`<span class="responsible-name">${resp?esc(resp):'_______________'}</span>${note} &nbsp; __________`];
  });
  const sheet3=`<h2>ВЕДОМОСТЬ УЧЁТА ВЫПОЛНЕНИЯ ${practiceKindWord().toUpperCase()} ПРАКТИКИ</h2><p>Студент: ${studentLine} · Группа: ${esc(schedule.group||'________')}</p>`+
   portalTable(['№','Виды работ и темы','Часы','Оценка','Ответственный / подпись'],gradeRows,[4,48,7,8,33])+
-  `<p>Дата: ${new Date().toLocaleDateString('ru-RU')} · Итоговая оценка: __________</p><p>Преподаватель, принимающий дифференцированный зачёт: ${creditOwner?esc(creditOwner):'_________________________'}&nbsp; _______________________________</p>`;
+  `<p>Дата: ${new Date().toLocaleDateString('ru-RU')} · Итоговая оценка: __________</p>`+
+  `<p>Руководитель практики от организации: ${orgLeader?`<span class="responsible-name">${esc(orgLeader)}</span>`:'_________________________'}&nbsp; _______________________________</p>`+
+  `<p>Преподаватель, принимающий дифференцированный зачёт: ${creditOwner?esc(creditOwner):'_________________________'}&nbsp; _______________________________</p>`;
  /* Лист 4 — график производственной практики по темам (как в образце DOCX):
     шапка «Согласовано / Утверждено», руководитель практики построчно с часами,
     строка ИТОГО и распределение часов по преподавателям. */
@@ -1239,20 +1276,27 @@ function zipStore(files){
 }
 function xmlEsc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
 function htmlUnesc(s){return String(s).replace(/&nbsp;/g,' ').replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&amp;/g,'&')}
-/* Инлайн-разметка -> w:r: <b> даёт полужирный, <br> — перенос строки. */
+/* Инлайн-разметка -> w:r: <b> даёт полужирный, <i> — курсив, <br> — перенос строки.
+   Любые прочие теги вырезаются: Word не умеет их разбирать и показывает как текст. */
 function docxRuns(html,baseBold){
- /* Жирность ответственного преподавателя переносим в w:b, остальное — текст. */
- const src=htmlUnesc(html).replace(/<span class="responsible-name">/g,'<b>').replace(/<\/span>/g,'</b>');
+ /* Жирность ответственного преподавателя переносим в w:b, курсив — в w:i, остальное — текст. */
+ const src=htmlUnesc(html)
+  .replace(/<span class="responsible-name">/g,'<b>').replace(/<\/span>/g,'</b>')
+  .replace(/<i\b[^>]*>/gi,'<em>').replace(/<\/i>/gi,'</em>')
+  .replace(/<(?!\/?(?:b|em|br)\b)[a-z][^>]*>/gi,'');
  const out=[];
- const parts=src.split(/(<b>|<\/b>|<br\s*\/?>)/i);
+ const parts=src.split(/(<b>|<\/b>|<em>|<\/em>|<br\s*\/?>)/i);
  let bold=!!baseBold;
+ let italic=false;
  parts.forEach(p=>{
   if(!p)return;
   const low=p.toLowerCase();
   if(low==='<b>'){bold=true;return}
   if(low==='</b>'){bold=!!baseBold;return}
+  if(low==='<em>'){italic=true;return}
+  if(low==='</em>'){italic=false;return}
   if(/^<br/i.test(low)){out.push('<w:r><w:br/></w:r>');return}
-  out.push(`<w:r><w:rPr>${bold?'<w:b/>':''}</w:rPr><w:t xml:space="preserve">${xmlEsc(p)}</w:t></w:r>`);
+  out.push(`<w:r><w:rPr>${bold?'<w:b/>':''}${italic?'<w:i/>':''}</w:rPr><w:t xml:space="preserve">${xmlEsc(p)}</w:t></w:r>`);
  });
  return out.join('')||'<w:r><w:t/></w:r>';
 }
@@ -1264,10 +1308,11 @@ function docxPara(html,opt){
 /* Таблица из уже свёрстанного HTML: берутся ширины колонок из <col>, заголовки
    из <thead>, ячейки — как текст с переносами. */
 function docxTable(html,totalTwips){
- const colPcts=[...html.matchAll(/<col style="width:([\d.]+)%">/g)].map(m=>parseFloat(m[1]));
- const headCells=[...html.matchAll(/<th[^>]*>([\s\S]*?)<\/th>/g)].map(m=>m[1]);
- const bodyRows=[...html.matchAll(/<tr>([\s\S]*?)<\/tr>/g)].map(m=>m[1]).filter(r=>/<td/i.test(r));
- const rows=bodyRows.map(r=>[...r.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map(m=>m[1]));
+ const colPcts=[...html.matchAll(/<col[^>]*style="width:([\d.]+)%"/g)].map(m=>parseFloat(m[1]));
+ /* Матчим только <th> (не <thead>), не захватывая сам тег */
+ const headCells=[...html.matchAll(/<th\b[^>]*>([\s\S]*?)<\/th>/g)].map(m=>m[1]);
+ const bodyRows=[...html.matchAll(/<tr>([\s\S]*?)<\/tr>/g)].map(m=>m[1]).filter(r=>/<td\b/i.test(r));
+ const rows=bodyRows.map(r=>[...r.matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/g)].map(m=>m[1]));
  const nCol=(colPcts.length||headCells.length||rows[0]?.length||1);
  const widths=(colPcts.length===nCol?colPcts:Array(nCol).fill(100/nCol)).map(p=>Math.round(totalTwips*p/100));
  const grid=`<w:tblGrid>${widths.map(w=>`<w:gridCol w:w="${w}"/>`).join('')}</w:tblGrid>`;
