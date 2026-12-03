@@ -23,7 +23,9 @@ function renderDayMedia(){
    html+='<div class="dm-block dm-block-image">' +
     '<button class="dm-del" onclick="dmDelete('+i+')" title="Удалить">✕</button>' +
     '<img src="'+b.src+'" alt="" style="width:'+Number(b.width||100)+'%">' +
+    (b.caption?'<div class="dm-figcap">'+esc(b.caption)+'</div>':'') +
     '<div class="dm-range"><label>Ширина: <input type="range" min="30" max="100" value="'+(b.width||100)+'" oninput="dmImageWidth('+i+',this.value)"></label> <span>'+(b.width||100)+'%</span></div>' +
+    '<label class="dm-cap-label">Подпись к рисунку: <input class="dm-cap-input" value="'+esc(b.caption||'')+'" placeholder="Рис. 1. Название скриншота" onchange="dmImageCaption('+i+',this.value)"></label>' +
     '</div>';
   }else if(b.type==='table'&&b.rows){
    const cap=b.caption?'<div class="dm-caption">'+esc(b.caption)+'</div>':'';
@@ -58,6 +60,18 @@ function dmImageWidth(i,w){
  const blocks=dayBlocks(st.day);
  if(!blocks||!blocks[i])return;
  blocks[i].width=Number(w);
+ st.reports[st.day]={...st.reports[st.day],blocks};
+ localStorage.setItem(KEY,JSON.stringify(st));
+ renderDayMedia();
+}
+
+/* ========== Подпись (название рисунка) ========== */
+/* onchange, а не oninput: поле не перерисовывается на каждый символ,
+   поэтому курсор не сбрасывается при наборе. */
+function dmImageCaption(i,v){
+ const blocks=dayBlocks(st.day);
+ if(!blocks||!blocks[i])return;
+ blocks[i].caption=String(v||'').trim();
  st.reports[st.day]={...st.reports[st.day],blocks};
  localStorage.setItem(KEY,JSON.stringify(st));
  renderDayMedia();
@@ -139,6 +153,8 @@ function dmOpenTable(){
   '<div class="toolbar">' +
   '<button onclick="dmTableAdd()" id="dmTadd">+ Строка</button>' +
   '<button onclick="dmTableDel()" id="dmTdel">− Строка</button>' +
+  '<button onclick="dmTableAddCol()">+ Столбец</button>' +
+  '<button onclick="dmTableDelCol()">− Столбец</button>' +
   '<button onclick="dmTableApply()">Применить</button>' +
   '<button class="alt" onclick="dmDialogClose()">Отмена</button>' +
   '</div>' +
@@ -162,43 +178,65 @@ function dmRenderGrid(rows,cols){
  grid.innerHTML=html;
 }
 
+/* Прямоугольная матрица введённых значений: берём максимумы по data-r/data-c,
+   чтобы при добавлении/удалении столбцов не возникало «дырок» в строках. */
 function dmGridData(){
  var grid=$('dmTgrid');if(!grid)return[];
  var cells=grid.querySelectorAll('.dm-cell');
- var rows={};
+ var maxR=-1,maxC=-1,vals=[];
  cells.forEach(function(inp){
-  var r=Number(inp.dataset.r);
-  if(!rows[r])rows[r]=[];
-  rows[r][Number(inp.dataset.c)]=inp.value;
+  var r=Number(inp.dataset.r),c=Number(inp.dataset.c);
+  if(r>maxR)maxR=r;if(c>maxC)maxC=c;
  });
- return Object.values(rows);
+ for(var r=0;r<=maxR;r++){vals[r]=[];for(var c=0;c<=maxC;c++)vals[r][c]=''}
+ cells.forEach(function(inp){vals[Number(inp.dataset.r)][Number(inp.dataset.c)]=inp.value});
+ return maxR<0||maxC<0?[]:vals;
+}
+
+/* Единый путь перерисовки сетки: сначала пересобираем <table> по размеру
+   матрицы, затем возвращаем введённые значения в ячейки. Раньше добавление
+   столбца дописывало <td> только в tbody, и data-c разъезжался между
+   строками — из-за этого столбцы «не добавлялись». */
+function dmRestore(data){
+ var host=$('dmTgrid');if(!host)return;
+ var scroll=host.scrollLeft||0;
+ var rows=data.length||1,cols=(data[0]&&data[0].length)||1;
+ dmRenderGrid(rows,cols);
+ data.forEach(function(row,r){
+  row.forEach(function(v,c){
+   var inp=host.querySelector('.dm-cell[data-r="'+r+'"][data-c="'+c+'"]');
+   if(inp)inp.value=v;
+  });
+ });
+ host.scrollLeft=scroll;
 }
 
 function dmTableAdd(){
- var grid=$('dmTgrid');if(!grid)return;
- var cells=grid.querySelectorAll('.dm-cell');
- if(!cells.length)return;
- var maxR=0;
- cells.forEach(function(c){var r=Number(c.dataset.r);if(r>maxR)maxR=r});
- maxR++;
- var lastRow=Array.from(cells).filter(function(c){return Number(c.dataset.r)===maxR-1});
- var colsCount=lastRow.length;
- var tbody=grid.querySelector('tbody');if(!tbody)return;
- var tr=document.createElement('tr');
- for(var c=0;c<colsCount;c++){
-  var td=document.createElement('td');
-  var inp=document.createElement('input');
-  inp.className='dm-cell';inp.dataset.r=maxR;inp.dataset.c=c;
-  td.appendChild(inp);tr.appendChild(td);
- }
- tbody.appendChild(tr);
+ var data=dmGridData();
+ data.push(new Array(data.length?data[0].length:1).fill(''));
+ dmRestore(data);
 }
 
 function dmTableDel(){
- var grid=$('dmTgrid');if(!grid)return;
- var tbody=grid.querySelector('tbody');
+ var grid=$('dmTgrid');
+ var tbody=grid?grid.querySelector('tbody'):null;
  if(!tbody||tbody.children.length<=1)return;
  tbody.removeChild(tbody.lastChild);
+}
+
+function dmTableAddCol(){
+ var data=dmGridData();
+ if(!data.length){dmRestore([['','']]);return}
+ if(data[0].length>=10){alert('Максимум 10 столбцов.');return}
+ data.forEach(function(row){row.push('')});
+ dmRestore(data);
+}
+
+function dmTableDelCol(){
+ var data=dmGridData();
+ if(!data.length||data[0].length<=1)return;
+ data.forEach(function(row){row.pop()});
+ dmRestore(data);
 }
 
 function dmTableApply(){

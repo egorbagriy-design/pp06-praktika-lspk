@@ -1115,9 +1115,12 @@ function portalDocSheets(){
   const note=isCredit&&orgLeader&&creditOwner&&creditOwner!==orgLeader?' <i>(зачёт)</i>':'';
   return [ti+1,esc(topicLabel(ti)),hours,esc(mark),`<span class="responsible-name">${resp?esc(resp):'_______________'}</span>${note} &nbsp; __________`];
  });
+ /* Дата ведомости — последний день практики (дата дифференцированного зачёта),
+    а не день формирования документа: ведомость подписывается по итогам практики. */
+ const gradeDate=schedule.days.length?fmtDate(schedule.days[schedule.days.length-1].date):new Date().toLocaleDateString('ru-RU');
  const sheet3=`<h2>ВЕДОМОСТЬ УЧЁТА ВЫПОЛНЕНИЯ ${practiceKindWord().toUpperCase()} ПРАКТИКИ</h2><p>Студент: ${studentLine} · Группа: ${esc(schedule.group||'________')}</p>`+
   portalTable(['№','Виды работ и темы','Часы','Оценка','Ответственный / подпись'],gradeRows,[4,48,7,8,33])+
-  `<p>Дата: ${new Date().toLocaleDateString('ru-RU')} · Итоговая оценка: __________</p>`+
+  `<p>Дата: ${esc(gradeDate)} · Итоговая оценка: __________</p>`+
   `<p>Руководитель практики от организации: ${orgLeader?`<span class="responsible-name">${esc(orgLeader)}</span>`:'_________________________'}&nbsp; _______________________________</p>`+
   `<p>Преподаватель, принимающий дифференцированный зачёт: ${creditOwner?esc(creditOwner):'_________________________'}&nbsp; _______________________________</p>`;
  /* Лист 4 — график производственной практики по темам (как в образце DOCX):

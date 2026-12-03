@@ -16,7 +16,7 @@ function dayBlocks(i){const b=(st.reports[i]||{}).blocks;return Array.isArray(b)
 function blocksToHtml(blocks){
  if(!Array.isArray(blocks)||!blocks.length)return '';
  const body=blocks.map(b=>{
-  if(b.type==='image'&&b.src)return `<p class="day-block-image"><img src="${b.src}" alt="" style="width:${Number(b.width)||100}%;max-width:100%"></p>`;
+  if(b.type==='image'&&b.src)return `<p class="day-block-image"><img src="${b.src}" alt="" style="width:${Number(b.width)||100}%;max-width:100%"></p>`+(b.caption?`<p class="day-block-caption">${esc(b.caption)}</p>`:'');
   if(b.type==='table'&&Array.isArray(b.rows)&&b.rows.length){
    const head=b.header?`<tr>${(b.rows[0]||[]).map(c=>`<th>${esc(c||'')}</th>`).join('')}</tr>`:'';
    const bodyRows=(b.header?b.rows.slice(1):b.rows).map(r=>`<tr>${(r||[]).map(c=>`<td>${esc(c||'')}</td>`).join('')}</tr>`).join('');
