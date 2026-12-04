@@ -3,7 +3,7 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const clone=x=>JSON.parse(JSON.stringify(x));
 let schedule={title:BASE.title,group:BASE.group,year:BASE.year,days:clone(BASE.days),topics:clone(BASE.topics),slots:clone(BASE.slots),source:BASE.source||'Встроенный график ПМ.06'};
-let model={teachers:[{name:'Багрий Е.Н.',hours:32,maxPerDay:6},{name:'',hours:0,maxPerDay:6},{name:'',hours:0,maxPerDay:6}],assignments:[],method:'balanced',examOwner:'auto',approved:false,dailyMin:6,dailyMax:8,workDays:'5',strictDayHours:true,students:[],attendance:{},grades:{},orgSupervisor:'',collegeSupervisor:''};
+let model={teachers:[{name:'Багрий Е.Н.',hours:32,maxPerDay:6},{name:'',hours:0,maxPerDay:6},{name:'',hours:0,maxPerDay:6}],assignments:[],method:'balanced',examOwner:'auto',approved:false,dailyMin:6,dailyMax:8,workDays:'5',strictDayHours:true,students:[],attendance:{},grades:{},orgSupervisor:'',collegeSupervisor:'',semesterSplit:false,semesterFrom:'',semesterTo:'',semesterBackup:null};
 let importedTables=[],importedFileName='',importedRows=[],assignmentRepairNotice='';
 try{
  const saved=JSON.parse(localStorage.getItem(STORAGE));
@@ -158,7 +158,7 @@ function stats(){
  const statusBody=c.errors.length?`<div class="validation-errors"><b>Нужно проверить настройки:</b><ul>${errorList}</ul></div>`:model.assignments.length===total?`<p class="ok">Распределение сформировано: ${total} ч. Можно проверить календарь и утвердить график.</p>`:`<p class="ok">Суммарная нагрузка соответствует графику (${total} ч).</p><div class="validation-next"><b>Следующий шаг:</b> нажмите «Рассчитать график преподавателей». Система распределит часы по дням с учётом общей нагрузки и дневного лимита каждого преподавателя.</div>`;
  $('status').innerHTML=statusBody+(assignmentRepairNotice?`<div class="validation-repair">${esc(assignmentRepairNotice)}</div>`:'');
  $('publishBtn').disabled=!c.complete;
- $('capacitySummary').innerHTML='<table><thead><tr><th>Преподаватель</th><th>Всего назначено</th><th>Максимум в день</th><th>Использовано по дням</th></tr></thead><tbody>'+teacherList().map(t=>{
+ $('capacitySummary').innerHTML=(semesterNoticeHtml()||'')+'<table><thead><tr><th>Преподаватель</th><th>Всего назначено</th><th>Максимум в день</th><th>Использовано по дням</th></tr></thead><tbody>'+teacherList().map(t=>{
   let per={};model.assignments.forEach((n,i)=>{if(n===t.name){let d=schedule.slots[i].day;per[d]=(per[d]||0)+1}});
   return `<tr><td>${esc(t.name)}</td><td>${t.hours} ч</td><td>${effectiveCap(t)} ч${effectiveCap(t)<+t.maxPerDay?` <small>(лимит ${t.maxPerDay} ограничен общим ${dailyMax()} ч)</small>`:''}</td><td>${Object.entries(per).map(([d,h])=>`${fmtDate(schedule.days[+d].date)} — ${h}/${effectiveCap(t)} ч`).join('; ')||'—'}</td></tr>`
  }).join('')+'</tbody></table>';
@@ -371,7 +371,8 @@ function rebuildToStrictHours(dates,opts={}){
  }
  schedule.days=newDays;schedule.slots=newSlots;
  schedule.year=+newDays[0].date.slice(0,4);
- model.assignments=[];model.approved=false;persist();
+ model.assignments=[];model.approved=false;
+ syncBackupAfterScheduleEdit();persist();
  if(!quiet){
   const desc=combo.a===0?`${combo.b}×${min} ч`:combo.b===0?`${combo.a}×${max} ч`:`${combo.a}×${max} ч + ${combo.b}×${min} ч`;
   fillMetadata();teachersUI();stats();calendarUI();themeUI();detailUI();studentsUI();
@@ -621,7 +622,7 @@ function publishUI(){
  box.innerHTML='<table><thead><tr><th>Название практики</th><th>Группа</th><th>Год</th><th>Часов</th><th>Статус</th><th>Действия</th></tr></thead><tbody>'+arr.map((c,i)=>`<tr><td>${esc(c.title||'')}</td><td>${esc(c.group||'')}</td><td>${esc(c.year||'')}</td><td>${c.totalHours||0}</td><td>${c.approved?'<span class="ok">утверждена</span>':'<span class="danger">черновик</span>'}</td><td><button class="alt" onclick="publishDownloadOne(${i})">Скачать JSON</button><button class="alt" onclick="publishRemove(${i})">Убрать</button></td></tr>`).join('')+'</tbody></table>';
 }
 
-async function importConfig(file){if(!file)return;try{const obj=JSON.parse(await file.text());if(obj.type!=='PP06_CONFIG'||obj.version!==1||!Array.isArray(obj.slots)||!Array.isArray(obj.days)||!Array.isArray(obj.topics))throw Error('Неверный формат конфигурации');schedule={title:obj.title||BASE.title,group:obj.group||BASE.group,year:obj.year||BASE.year,days:obj.days,topics:obj.topics,slots:obj.slots,source:obj.source||'Импортированный JSON'};model={...model,teachers:(obj.teachers||model.teachers).map(t=>({...t,maxPerDay:Number(t.maxPerDay)||6})),assignments:obj.assignments||[],approved:!!obj.approved};assignmentRepairNotice='';persist();initUI();$('notice').textContent='Конфигурация загружена.'}catch(e){alert('Ошибка импорта: '+e.message)}}
+async function importConfig(file){if(!file)return;try{if(!releaseSplitForNewSchedule())return;const obj=JSON.parse(await file.text());if(obj.type!=='PP06_CONFIG'||obj.version!==1||!Array.isArray(obj.slots)||!Array.isArray(obj.days)||!Array.isArray(obj.topics))throw Error('Неверный формат конфигурации');schedule={title:obj.title||BASE.title,group:obj.group||BASE.group,year:obj.year||BASE.year,days:obj.days,topics:obj.topics,slots:obj.slots,source:obj.source||'Импортированный JSON'};model={...model,teachers:(obj.teachers||model.teachers).map(t=>({...t,maxPerDay:Number(t.maxPerDay)||6})),assignments:obj.assignments||[],approved:!!obj.approved};assignmentRepairNotice='';persist();initUI();$('notice').textContent='Конфигурация загружена.'}catch(e){alert('Ошибка импорта: '+e.message)}}
 
 /* ---------- Импорт исходных графиков ---------- */
 function csvRows(text,delimiter){
@@ -754,7 +755,8 @@ function applyManualDates(){
  schedule.days.forEach((day,i)=>{day.date=dates[i]});
  schedule.slots.forEach(slot=>{slot.date=schedule.days[slot.day]?.date||slot.date});
  schedule.year=+start.slice(0,4);
- model.assignments=[];model.approved=false;persist();
+ model.assignments=[];model.approved=false;
+ syncBackupAfterScheduleEdit();persist();
  teachersUI();stats();calendarUI();themeUI();detailUI();
  $('importStatus').innerHTML=`<span class="ok">Даты графика обновлены: ${fmtDate(dates[0])} — ${fmtDate(schedule.days.at(-1).date)} (${schedule.days.length} ${weekends?'календарных':'рабочих'} дней). Распределение преподавателей сброшено — рассчитайте его заново.</span>`;
 }
@@ -780,6 +782,7 @@ function editImportedRows(rows,editCols){
  $('importMapping').classList.remove('hidden');
 }
 function applyImportedSchedule(){
+ if(!releaseSplitForNewSchedule())return;
  const enteredBefore=+$('scheduleTotal').value;const rows=importedTables[0]||[],di=+$('mapDate').value,ti=+$('mapTopic').value,hi=+$('mapHours').value,si=+$('mapSection').value;
  if(di<0||ti<0){$('importStatus').textContent='Нужно указать столбцы даты и темы. Часы можно взять из отдельного столбца или из пометок вида (4) в ячейке даты.';return}
  const daysMap=new Map(),topicMap=new Map(),slots=[],newTopics=[];let currentDate='';
@@ -824,7 +827,7 @@ function applyImportedSchedule(){
  teachersUI();stats();calendarUI();themeUI();detailUI();
  const entered=enteredBefore;if(entered&&entered!==slots.length)$('importStatus').innerHTML+=`<p class="danger">Внимание: введённый общий объём ${entered} ч не совпадает с извлечёнными ${slots.length} ч. Используется сумма строк графика.</p>`;
 }
-function restoreDefaultSchedule(){schedule={title:BASE.title,group:BASE.group,year:BASE.year,days:clone(BASE.days),topics:clone(BASE.topics),slots:clone(BASE.slots),source:BASE.source||'Встроенный график ПМ.06'};model.assignments=[];model.approved=false;persist();fillMetadata();teachersUI();stats();calendarUI();themeUI();detailUI();studentsUI();$('importStatus').textContent='Восстановлен встроенный график ПМ.06.'}
+function restoreDefaultSchedule(){if(!releaseSplitForNewSchedule())return;schedule={title:BASE.title,group:BASE.group,year:BASE.year,days:clone(BASE.days),topics:clone(BASE.topics),slots:clone(BASE.slots),source:BASE.source||'Встроенный график ПМ.06'};model.assignments=[];model.approved=false;persist();fillMetadata();teachersUI();stats();calendarUI();themeUI();detailUI();studentsUI();syncSemesterUI();$('importStatus').textContent='Восстановлен встроенный график ПМ.06.'}
 function exportScheduleTemplate(){
  const rows=[['Дата','Раздел','Тема / вид работ','Часы'],['01.12.2026','6.1.1','Пример темы 1',4],['01.12.2026','6.1.2','Пример темы 2',4],['02.12.2026','6.1.3','Пример темы 3',6]];
  download('Шаблон_графика_практики.csv','\ufeff'+rows.map(r=>r.map(x=>'"'+String(x).replaceAll('"','""')+'"').join(';')).join('\r\n'),'text/csv;charset=utf-8');
@@ -861,6 +864,320 @@ function downloadScheduleTemplateFromCurrent(){
  $('importStatus').innerHTML='<span class="ok">Шаблон по текущему графику скачан: '+rows.length+' строк, '+totalHours()+' часов. Можно править в Word и загрузить обратно.</span>';
 }
 function datesLabel(){return schedule.days.length?`${fmtDate(schedule.days[0].date)} — ${fmtDate(schedule.days.at(-1).date)}`:''}
+/* ================= ПРАКТИКА, РАЗДЕЛЁННАЯ НА НЕСКОЛЬКО СЕМЕСТРОВ =================
+   Утверждённый график часто рассчитан на весь объём практики (например, 144 ч
+   на два семестра), а по факту в текущем семестре проходит только часть дней
+   (72 ч). Режим «разделена на семестры» оставляет в работе выбранный период:
+   расчёт, календарь, тематический план и ведомость строятся только по его
+   часам, а полный график целиком сохраняется в model.semesterBackup и
+   возвращается одной кнопкой. Готовая расчасовка не теряется: назначения
+   обрезаются вместе с часами, а нагрузка преподавателей пересчитывается
+   по оставшимся дням. */
+function semesterSplitOn(){return !!model.semesterSplit}
+function semesterBackup(){
+ const b=model.semesterBackup;
+ return b&&b.schedule&&Array.isArray(b.schedule.slots)&&b.schedule.slots.length?b.schedule:null;
+}
+/* Склейка частей графика (часы текущего семестра + отложенные на следующий)
+   в один корректный график: дни сортируются по дате, темы объединяются по
+   разделу и названию, назначения идут в том же порядке, что новые слоты. */
+function mergeSchedules(parts){
+ const dayIdx=new Map(),days=[];
+ parts.forEach(p=>(p.days||[]).forEach(d=>{if(d&&d.date&&!dayIdx.has(d.date)){dayIdx.set(d.date,days.length);days.push(d.date)}}));
+ days.sort((a,b)=>a.localeCompare(b));
+ const dayNumber=new Map(days.map((d,i)=>[d,i]));
+ const topicIdx=new Map(),topics=[];
+ parts.forEach(p=>(p.topics||[]).forEach(t=>{
+  const key=String(t?.section||'')+'|'+String(t?.title||'');
+  if(topicIdx.has(key))return;
+  topicIdx.set(key,topics.length);
+  topics.push({...clone(t||{}),hours:0});
+ }));
+ const rows=[];
+ parts.forEach(p=>{
+  const list=p.slots||[],assign=p.assignments||[];
+  list.forEach((s,i)=>{
+   const date=(p.days&&p.days[s.day]&&p.days[s.day].date)||s.date;
+   const topicList=p.topics||[],t=topicList[s.topic]||{};
+   const key=String(t.section||'')+'|'+String(t.title||'');
+   if(!date||!topicIdx.has(key))return;
+   rows.push({date,topic:topicIdx.get(key),order:s.order||0,assign:String(assign[i]||'')});
+  });
+ });
+ rows.sort((a,b)=>dayNumber.get(a.date)-dayNumber.get(b.date)||a.order-b.order);
+ const slots=[],assignments=[];
+ rows.forEach(r=>{
+  const di=dayNumber.get(r.date);
+  const order=slots.filter(x=>x.day===di).length+1;
+  slots.push({day:di,date:r.date,order,topic:r.topic});
+  topics[r.topic].hours++;
+  assignments.push(r.assign);
+ });
+ const mergedDays=days.map(d=>({date:d,hours:0}));
+ slots.forEach(s=>{mergedDays[s.day].hours++});
+ return {days:mergedDays,topics,slots,assignments};
+}
+/* Перенос назначений текущего среза в полный график: ключ — дата и название
+   темы, поэтому смена периода не обнуляет уже сделанную расчасовку. */
+function carryAssignments(full,fullAssign,curSchedule,curAssign){
+ const key=(sch,slot)=>String((sch.days[slot.day]||{}).date||slot.date)+'|'+String((sch.topics[slot.topic]||{}).section||'')+'|'+String((sch.topics[slot.topic]||{}).title||'');
+ const bucket=new Map();
+ (curSchedule.slots||[]).forEach((s,i)=>{
+  const v=String((curAssign||[])[i]||'').trim();if(!v)return;
+  const k=key(curSchedule,s);
+  if(!bucket.has(k))bucket.set(k,[]);
+  bucket.get(k).push(v);
+ });
+ if(!bucket.size)return fullAssign.slice();
+ return (full.slots||[]).map((s,i)=>{
+  const list=bucket.get(key(full,s));
+  const carried=list&&list.length?list.shift():'';
+  return carried||String((fullAssign||[])[i]||'');
+ });
+}
+
+/* Часы и дни, которые остались за пределами выбранного периода. */
+function semesterRestOf(full,assign,from,to){
+ const keepDate=d=>(!from||d.date>=from)&&(!to||d.date<=to);
+ const keep=new Set((full.days||[]).filter(keepDate).map(d=>d.date));
+ const days=[],dayMap=new Map();
+ (full.days||[]).forEach((d,di)=>{
+  if(keep.has(d.date))return;
+  dayMap.set(di,days.length);
+  days.push({...d,hours:0});
+ });
+ const slots=[],assignments=[];
+ (full.slots||[]).forEach((s,i)=>{
+  const date=(full.days[s.day]||{}).date||s.date;
+  if(keep.has(date)||!dayMap.has(s.day))return;
+  slots.push({...s,day:dayMap.get(s.day),date});
+  assignments.push(String((assign||[])[i]||''));
+ });
+ const used=[...new Set(slots.map(s=>s.topic))];
+ const topics=(full.topics||[]).filter((t,ti)=>used.includes(ti)).map(t=>({...t,hours:0}));
+ const remap=new Map(used.map((old,n)=>[old,n]));
+ slots.forEach(s=>{s.topic=remap.get(s.topic);topics[s.topic].hours++;days[s.day].hours++});
+ return {days,topics,slots,assignments};
+}
+/* После переноса дат или пересборки часов текущего среза пересобираем
+   сохранённую полную копию: отложенная часть остаётся прежней. */
+/* Отметки посещаемости и оценки ведомости привязаны к номерам дней и тем.
+   При смене периода нумерация меняется, поэтому ключи переносятся по дате
+   и названию темы, а не по индексу — иначе отметка «уезжала» бы на другой
+   день. Отметки отложенного семестра сохраняются в semesterBackup.tracking
+   (в нумерации полного графика) и возвращаются вместе с ним. */
+function currentTracking(){return {attendance:model.attendance||{},grades:model.grades||{}}}
+function mergeTracking(base,over){
+ return {attendance:{...(base&&base.attendance||{}),...(over&&over.attendance||{})},
+  grades:{...(base&&base.grades||{}),...(over&&over.grades||{})}};
+}
+function shiftTracking(tr,fromSch,toSch){
+ const out={attendance:{},grades:{}};
+ const dayTo=new Map((toSch.days||[]).map((d,i)=>[d.date,i]));
+ const topicTo=new Map((toSch.topics||[]).map((t,i)=>[String(t.section||'')+'|'+String(t.title||''),i]));
+ const topicKey=t=>String(t?.section||'')+'|'+String(t?.title||'');
+ Object.entries((tr||{}).attendance||{}).forEach(([k,v])=>{
+  const pos=k.indexOf('|');if(pos<0)return;
+  const date=(fromSch.days||[])[+k.slice(pos+1)]?.date;
+  const ni=date===undefined?undefined:dayTo.get(date);
+  if(ni!==undefined)out.attendance[k.slice(0,pos)+'|'+ni]=v;
+ });
+ Object.entries((tr||{}).grades||{}).forEach(([k,v])=>{
+  const pos=k.indexOf('|');if(pos<0)return;
+  const ni=topicTo.get(topicKey((fromSch.topics||[])[+k.slice(pos+1)]));
+  if(ni!==undefined)out.grades[k.slice(0,pos)+'|'+ni]=v;
+ });
+ return out;
+}
+/* Что уже «на экране», в сохранённой полной копии не дублируем: иначе снятая
+   в текущем семестре отметка воскресала бы после возврата полного графика. */
+function dropCurrentTracking(tr,full,cur){
+ const dates=new Set((cur.days||[]).map(d=>d.date));
+ const topicKey=t=>String(t?.section||'')+'|'+String(t?.title||'');
+ const topics=new Set((cur.slots||[]).map(s=>topicKey((cur.topics||[])[s.topic])));
+ const out={attendance:{},grades:{}};
+ Object.entries((tr||{}).attendance||{}).forEach(([k,v])=>{
+  const pos=k.indexOf('|');if(pos<0)return;
+  if(!dates.has((full.days||[])[+k.slice(pos+1)]?.date))out.attendance[k]=v;
+ });
+ Object.entries((tr||{}).grades||{}).forEach(([k,v])=>{
+  const pos=k.indexOf('|');if(pos<0)return;
+  if(!topics.has(topicKey((full.topics||[])[+k.slice(pos+1)])))out.grades[k]=v;
+ });
+ return out;
+}
+function syncBackupAfterScheduleEdit(){
+ const b=model.semesterBackup;
+ if(!semesterSplitOn()||!b||!b.rest)return false;
+ const merged=mergeSchedules([{...schedule,assignments:model.assignments},b.rest]);
+ const full={title:schedule.title,group:schedule.group,year:+(merged.days[0]?.date||'2026').slice(0,4),days:merged.days,topics:merged.topics,slots:merged.slots,source:schedule.source};
+ b.schedule=full;b.assignments=merged.assignments.slice();
+ b.from=model.semesterFrom=schedule.days[0]?.date||b.from||'';
+ b.to=model.semesterTo=schedule.days.at(-1)?.date||b.to||'';
+ return true;
+}
+/* Дни, из которых выбирают период: пока срез не применён — текущий график,
+   после применения — сохранённая полная копия. */
+function semesterFullDays(){const full=semesterBackup();return (full||schedule).days||[]}
+function semesterFullHours(){const full=semesterBackup();return (full||schedule).slots?.length||0}
+function semesterDaysInRange(from,to){return semesterFullDays().filter(d=>(!from||d.date>=from)&&(!to||d.date<=to))}
+function semesterHoursInRange(from,to){
+ const keep=new Set(semesterDaysInRange(from,to).map(d=>d.date));
+ const src=semesterBackup()||schedule;
+ return (src.slots||[]).filter(s=>keep.has(s.date||(src.days[s.day]||{}).date)).length;
+}
+/* Предсказание результата ещё до применения: сколько часов и дней останется. */
+function semesterPreview(){
+ const host=$('semesterStatus');if(!host)return;
+ const from=$('semesterFrom')?.value||'',to=$('semesterTo')?.value||'';
+ const fullDays=semesterFullDays(),full=semesterFullHours();
+ if(!fullDays.length){host.innerHTML='<span class="danger">Сначала загрузите график практики.</span>';return}
+ if(!from||!to){host.innerHTML='Укажите дату начала и окончания текущего семестра.';return}
+ if(from>to){host.innerHTML='<span class="danger">Дата окончания раньше даты начала.</span>';return}
+ const days=semesterDaysInRange(from,to);
+ if(!days.length){
+  host.innerHTML=`<span class="danger">В периоде ${fmtDate(from)} — ${fmtDate(to)} нет ни одного дня графика. Даты практики: ${fmtDate(fullDays[0].date)} — ${fmtDate(fullDays.at(-1).date)}.</span>`;
+  return;
+ }
+ const hours=semesterHoursInRange(from,to);
+ const left=full-hours;
+ host.innerHTML=`<b>Останется:</b> ${hours} ч · ${days.length} ${days.length===1?'день':(days.length<5?'дня':'дней')} (${fmtDate(days[0].date)} — ${fmtDate(days.at(-1).date)}). `+
+  (left>0?`<b>Отложится на следующий семестр:</b> ${left} ч · ${fullDays.length-days.length} дн. Полный график сохранится.`:'Весь график попадает в выбранный период.');
+}
+function applySemesterSplit(){
+ const host=$('semesterStatus'),from=$('semesterFrom')?.value||'',to=$('semesterTo')?.value||'';
+ const say=html=>{if(host)host.innerHTML=html};
+ if(!schedule.slots.length&&!semesterBackup()){say('<span class="danger">Сначала загрузите график практики.</span>');return}
+ if(!from||!to){say('<span class="danger">Укажите дату начала и окончания текущего семестра.</span>');return}
+ if(from>to){say('<span class="danger">Дата окончания раньше даты начала.</span>');return}
+ const full=semesterBackup()?clone(semesterBackup()):clone(schedule);
+ /* Назначения полного графика: пока срез не применялся — текущие,
+    после применения — сохранённые вместе с полной копией графика. Если
+    расчасовку периода пересчитывали, её часы переносятся в полную копию
+    по дате и названию темы, поэтому повторный выбор периода ничего не сбрасывает. */
+ let fullAssign=semesterBackup()?(model.semesterBackup.assignments||[]):(model.assignments||[]);
+ if(semesterBackup()&&model.assignments&&model.assignments.length)fullAssign=carryAssignments(full,fullAssign,schedule,model.assignments);
+ const newDays=[],dateToNew=new Map();
+ full.days.forEach(d=>{
+  if((from&&d.date<from)||(to&&d.date>to))return;
+  if(dateToNew.has(d.date))return;
+  dateToNew.set(d.date,newDays.length);
+  newDays.push({date:d.date,hours:0});
+ });
+ if(!newDays.length){
+  say(`<span class="danger">В периоде ${fmtDate(from)} — ${fmtDate(to)} нет ни одного дня графика. Даты практики: ${fmtDate(full.days[0].date)} — ${fmtDate(full.days.at(-1).date)}.</span>`);
+  return;
+ }
+ const newSlots=[],newAssign=[];
+ full.slots.forEach((s,i)=>{
+  const oldDate=(full.days[s.day]||{}).date||s.date;
+  const nd=dateToNew.get(oldDate);
+  if(nd===undefined)return;
+  newSlots.push({day:nd,date:oldDate,order:s.order,topic:s.topic});
+  newAssign.push(String(fullAssign[i]||''));
+ });
+ /* Темы, целиком оставшиеся в другом семестре, в документы попадать не должны. */
+ const usedTopics=[...new Set(newSlots.map(s=>s.topic))].sort((a,b)=>a-b);
+ const topicMap=new Map(usedTopics.map((old,n)=>[old,n]));
+ newSlots.forEach(s=>{s.topic=topicMap.get(s.topic)});
+ const newTopics=usedTopics.map(ti=>({...clone(full.topics[ti]||{}),hours:0}));
+ newSlots.forEach(s=>{newTopics[s.topic].hours++;newDays[s.day].hours++});
+ if(!semesterBackup())model.semesterBackup={schedule:clone(schedule),assignments:(model.assignments||[]).slice(),teachers:clone(model.teachers||[]),savedAt:new Date().toISOString()};
+ /* Нагрузку в полной копии держим актуальной, только если в форме она задана
+    на весь объём: пересчитанную под период нагрузку записывать нельзя. */
+ if((model.teachers||[]).reduce((a,t)=>a+(Number(t.hours)||0),0)===semesterFullHours())model.semesterBackup.teachers=clone(model.teachers||[]);
+ /* Отложенная на другой семестр часть хранится отдельно: после переноса дат
+    или пересборки часов текущего среза полная копия пересобирается из неё. */
+ model.semesterBackup.schedule=full;
+ model.semesterBackup.assignments=fullAssign.slice();
+ model.semesterBackup.rest=semesterRestOf(full,fullAssign,from,to);
+ model.semesterBackup.from=from;model.semesterBackup.to=to;
+ /* Отметки и оценки: снятые с текущего среза не удаляются, а переезжают в
+    полную копию (нумерация полного графика) и соединяются с ранее отложенными. */
+ const curTrack=currentTracking();
+ model.semesterBackup.tracking=mergeTracking(
+  dropCurrentTracking(model.semesterBackup.tracking,full,schedule),
+  shiftTracking(curTrack,schedule,full));
+ const movedTrack=shiftTracking(curTrack,schedule,{days:newDays,topics:newTopics});
+ model.attendance=movedTrack.attendance;model.grades=movedTrack.grades;
+ schedule={title:schedule.title,group:schedule.group,year:+newDays[0].date.slice(0,4),days:newDays,topics:newTopics,slots:newSlots,source:schedule.source};
+ /* Если в периоде не было ни одного распределённого часа — показываем пустое
+    распределение (иначе проверка ругалась бы на «часы без преподавателя»). */
+ model.assignments=newAssign.some(x=>String(x||'').trim())?newAssign:[];
+ model.semesterSplit=true;model.semesterFrom=from;model.semesterTo=to;model.approved=false;
+ /* Расчасовка «как была заполнена» сохраняется: если все оставшиеся часы
+    уже закреплены за преподавателями, их нагрузка просто пересчитывается
+    по фактическим часам текущего семестра. */
+ const filled=newAssign.filter(x=>String(x||'').trim()).length;
+ let hoursRecalculated=false;
+ if(filled&&filled===newAssign.length){
+  const acc={};newAssign.forEach(n=>{acc[String(n).trim()]=(acc[String(n).trim()]||0)+1});
+  model.teachers.forEach(t=>{const name=String(t.name||'').trim();if(name)t.hours=acc[name]||0});
+  hoursRecalculated=true;
+ }
+ if(creditSlotIndex()<0&&model.examOwner&&model.examOwner!=='auto')model.examOwner='auto';
+ persist();
+ teachersUI();stats();calendarUI();themeUI();detailUI();studentsUI();syncSemesterUI();refreshPortalDocsPreview();
+ $('importStatus').innerHTML=`<span class="ok">Оставлен период текущего семестра: ${totalHours()} ч · ${schedule.days.length} дн. (${datesLabel()}). Полный график (${semesterFullHours()} ч · ${(semesterBackup()||schedule).days.length} дн.) сохранён — вернётся кнопкой «Вернуть полный график».</span>`;
+ const note=hoursRecalculated?'Готовая расчасовка сохранена, нагрузка преподавателей пересчитана по оставшимся часам.':(filled?'Внимание: часть часов текущего периода не была распределена — проверьте нагрузку преподавателей и нажмите «Рассчитать график преподавателей».':'Распределения не было — задайте нагрузку преподавателей и рассчитайте график.');
+ say(`<span class="ok"><b>Практика разделена.</b> В работе ${totalHours()} ч из ${semesterFullHours()} ч. ${note}</span>`);
+}
+function restoreFullSchedule(){
+ const full=semesterBackup(),host=$('semesterStatus');
+ if(!full){
+  model.semesterSplit=false;model.semesterBackup=null;persist();syncSemesterUI();
+  if(host)host.innerHTML='Полный график уже в работе — ничего не отложено.';
+  return;
+ }
+ const fullAssign=(model.semesterBackup&&model.semesterBackup.assignments)||[];
+ /* Отметки текущего среза переносим в нумерацию полного графика и
+    соединяем с отметками, отложенными ранее (они уже лежат в backup.tracking). */
+ const restored=mergeTracking(model.semesterBackup&&model.semesterBackup.tracking,shiftTracking(currentTracking(),schedule,full));
+ model.attendance=restored.attendance;model.grades=restored.grades;
+ /* Нагрузку преподавателей возвращаем ту, что была до разделения: при срезе
+    она пересчитывалась по часам периода, а впереди снова весь объём графика. */
+ if(model.semesterBackup&&Array.isArray(model.semesterBackup.teachers))model.teachers=clone(model.semesterBackup.teachers);
+ schedule=clone(full);
+ model.assignments=fullAssign.slice();
+ const filled=model.assignments.filter(x=>String(x||'').trim()).length;
+ if(filled&&filled===model.assignments.length){
+  const acc={};model.assignments.forEach(n=>{acc[String(n).trim()]=(acc[String(n).trim()]||0)+1});
+  model.teachers.forEach(t=>{const name=String(t.name||'').trim();if(name)t.hours=acc[name]||0});
+ }
+ model.semesterSplit=false;model.semesterBackup=null;model.semesterFrom='';model.semesterTo='';model.approved=false;
+ persist();
+ teachersUI();stats();calendarUI();themeUI();detailUI();studentsUI();syncSemesterUI();refreshPortalDocsPreview();
+ $('importStatus').innerHTML=`<span class="ok">Вернули весь график практики: ${totalHours()} ч · ${schedule.days.length} дн. (${datesLabel()}).</span>`;
+ if(host)host.innerHTML='<span class="ok">Разделение снято — снова виден весь график целиком.</span>';
+}
+function toggleSemesterSplit(checked){
+ if(checked)applySemesterSplit();else restoreFullSchedule();
+ if($('semesterSplit'))$('semesterSplit').checked=semesterSplitOn();
+}
+/* Любая замена графика (импорт файла, возврат исходного, чужой JSON) при
+   активном разделении означает новый график: спрашиваем и снимаем режим,
+   иначе сохранённая полная копия разошлась бы с рабочим графиком. */
+function releaseSplitForNewSchedule(){
+ if(!semesterSplitOn()&&!model.semesterBackup)return true;
+ const ok=confirm('Практика разделена на семестры: сейчас в работе только часть графика ('+totalHours()+' ч), полный график сохранён.\n\nЗагрузить вместо этого новый график? Разделение будет снято.');
+ if(!ok)return false;
+ model.semesterSplit=false;model.semesterBackup=null;model.semesterFrom='';model.semesterTo='';
+ syncSemesterUI();
+ return true;
+}
+function syncSemesterUI(){
+ const fullDays=semesterFullDays(),on=semesterSplitOn();
+ if($('semesterSplit'))$('semesterSplit').checked=on;
+ if($('semesterFrom')&&!$('semesterFrom').value)$('semesterFrom').value=model.semesterFrom||(fullDays[0]||{}).date||'';
+ if($('semesterTo')&&!$('semesterTo').value)$('semesterTo').value=model.semesterTo||(fullDays.at(-1)||{}).date||'';
+ semesterPreview();
+}
+/* Короткая строка для блока контроля нагрузки: сколько часов текущего семестра
+   видно и сколько отложено. */
+function semesterNoticeHtml(){
+ if(!semesterSplitOn())return '';
+ return `<div class="validation-repair"><b>Практика разделена на несколько семестров.</b> В расчёте и документах — только текущий семестр: ${totalHours()} ч (${datesLabel()}). Отложено на следующий период: ${semesterFullHours()-totalHours()} ч. Полный график сохранён, кнопка «Вернуть полный график» — в разделе 1.</div>`;
+}
 function printSection(which){
  let out='',title=schedule.title,group=schedule.group,total=totalHours();
  if(which==='calendar'){
@@ -1402,7 +1719,9 @@ function downloadPortalDocsDoc(){
 function repairStaleAssignments(){
  if(!Array.isArray(model.assignments)||!model.assignments.length)return false;
  const valid=new Set(teacherList().map(t=>t.name.trim()));
- const stale=model.assignments.some(name=>!name||!valid.has(String(name).trim()));
+ /* Пустое значение — это «час ещё не распределён», а не устаревшая запись:
+    такие часы остаются, проверка отдельно сообщит о нераспределённых часах. */
+ const stale=model.assignments.some(name=>String(name||'').trim()&&!valid.has(String(name).trim()));
  if(stale){
   model.assignments=[];model.approved=false;
   assignmentRepairNotice='Обнаружены старые назначения на преподавателя, которого сейчас нет в списке. Старое распределение очищено. Проверьте список преподавателей и нажмите «Рассчитать график преподавателей» — система назначит все часы заново.';
@@ -1477,7 +1796,7 @@ function fixTeacherSum(){
 function initUI(){
  repairStaleAssignments();
  fillMetadata();$('scheduleTitle').value=schedule.title||'';$('scheduleGroup').value=schedule.group||'';
- syncLoadLimits();
+ syncLoadLimits();syncSemesterUI();
  $('method').value=model.method||'balanced';teachersUI();stats();calendarUI();themeUI();detailUI();publishUI();studentsUI();
  $('importStatus').textContent='Текущий источник: '+(schedule.source||'встроенный график')+'.';
 }
