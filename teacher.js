@@ -829,6 +829,37 @@ function exportScheduleTemplate(){
  const rows=[['Дата','Раздел','Тема / вид работ','Часы'],['01.12.2026','6.1.1','Пример темы 1',4],['01.12.2026','6.1.2','Пример темы 2',4],['02.12.2026','6.1.3','Пример темы 3',6]];
  download('Шаблон_графика_практики.csv','\ufeff'+rows.map(r=>r.map(x=>'"'+String(x).replaceAll('"','""')+'"').join(';')).join('\r\n'),'text/csv;charset=utf-8');
 }
+/* ===== Word-шаблон графика: скачать → заполнить в Word → загрузить обратно =====
+   Колонки названы ровно так, как их распознаёт автоопределение в setImportTable
+   (дата / раздел / тема / часы), поэтому при загрузке выбранного файла
+   перетыкивать выпадающие списки не нужно. */
+const TEMPLATE_HEADERS=['Дата','Раздел','Тема / вид работ','Часы'];
+function scheduleTemplateSheet(rows,count){
+ const data=rows&&rows.length?rows:Array.from({length:count||25},()=>['','','','']);
+ return '<h2>ШАБЛОН ГРАФИКА ПРАКТИКИ</h2>'+
+  '<p><b>Как пользоваться:</b> заполните таблицу ниже прямо в Word, сохраните файл и загрузите его в кабинет преподавателя — раздел «1. Исходный график практики», поле «Файл графика». Нажмите «Использовать этот график» — система сама построит дни и темы, затем задайте нагрузку преподавателей и нажмите «Рассчитать график преподавателей».</p>'+
+  '<p><b>Правила заполнения:</b> одна строка = одна тема и её часы в конкретный день. Дату можно писать только на первой строке дня — пустая ячейка даты означает «тот же день, что выше». Часы — целое число. В один день старайтесь уложить 6 или 8 часов (иные значения система пересоберёт автоматически). «Раздел» — код раздела УМД (например, 6.1.1), его можно оставить пустым.</p>'+
+  portalTable(TEMPLATE_HEADERS,data,[16,12,58,14]);
+}
+function downloadScheduleTemplateDocx(){
+ downloadDocxBlob(docxSheetsToPackage([scheduleTemplateSheet(null,25)],['portrait']),'Шаблон_график_практики.docx');
+}
+/* Тот же шаблон, но уже заполненный текущим графиком: удобно, чтобы точечно
+   поправить даты/темы/часы утверждённого плана и загрузить его обратно. */
+function downloadScheduleTemplateFromCurrent(){
+ if(!schedule.slots.length){$('importStatus').innerHTML='<span class="danger">Сначала загрузите график — тогда шаблон заполнится текущими темами и часами.</span>';return}
+ const rows=[];
+ schedule.days.forEach((d,di)=>{
+  const acc=new Map();
+  schedule.slots.filter(s=>s.day===di).forEach(s=>acc.set(s.topic,(acc.get(s.topic)||0)+1));
+  [...acc.entries()].forEach(([ti,h])=>{
+   const t=schedule.topics[ti]||{};
+   rows.push([fmtDate(d.date),String(t.section||'').trim(),topicLabel(ti),h]);
+  });
+ });
+ downloadDocxBlob(docxSheetsToPackage([scheduleTemplateSheet(rows)],['portrait']),'Шаблон_график_'+(schedule.group||'группа')+'_'+fmtDate(schedule.days[0].date).replace(/\./g,'-')+'.docx');
+ $('importStatus').innerHTML='<span class="ok">Шаблон по текущему графику скачан: '+rows.length+' строк, '+totalHours()+' часов. Можно править в Word и загрузить обратно.</span>';
+}
 function datesLabel(){return schedule.days.length?`${fmtDate(schedule.days[0].date)} — ${fmtDate(schedule.days.at(-1).date)}`:''}
 function printSection(which){
  let out='',title=schedule.title,group=schedule.group,total=totalHours();

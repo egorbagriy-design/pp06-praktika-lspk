@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Универсальный конфигуратор производственной практики</title>
-<link rel="stylesheet" href="style.css?v=20261202b">
+<link rel="stylesheet" href="style.css?v=20261202c">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 </head>
@@ -62,8 +62,11 @@
   </div>
   <div class="toolbar">
     <button class="alt" onclick="restoreDefaultSchedule()">Вернуть исходный график ПМ.06</button>
+    <button class="alt" onclick="downloadScheduleTemplateDocx()">Скачать шаблон Word (.docx)</button>
+    <button class="alt" onclick="downloadScheduleTemplateFromCurrent()">Скачать шаблон по текущему графику</button>
     <button class="alt" onclick="exportScheduleTemplate()">Скачать шаблон CSV</button>
   </div>
+  <p class="muted">«Скачать шаблон Word» — пустая таблица на 25 строк: заполните её в Word, сохраните и загрузите в поле «Файл графика». Колонки (Дата · Раздел · Тема / вид работ · Часы) распознаются автоматически, перетыкать сопоставление столбцов не нужно. «По текущему графику» — тот же шаблон, но уже заполненный текущими датами, темами и часами: удобно поправить утверждённый план и загрузить обратно.</p>
 </section>
 
 <section class="box no-print">
@@ -222,8 +225,8 @@
 </section>
 </div>
 
-<script src="pp-data.js?v=20261202b"></script>
-<script src="teacher-auth.js?v=20261202b"></script>
-<script src="teacher.js?v=20261202b"></script>
-<script src="github-publish.js?v=20261202b"></script>
+<script src="pp-data.js?v=20261202c"></script>
+<script src="teacher-auth.js?v=20261202c"></script>
+<script src="teacher.js?v=20261202c"></script>
+<script src="github-publish.js?v=20261202c"></script>
 </body></html>
