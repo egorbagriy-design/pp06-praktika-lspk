@@ -219,9 +219,12 @@ function distribute(){
   let pos=0;for(const ch of chunks)for(let k=0;k<ch.count;k++)owners[ids[pos++]]=ch.name;
  });
  /* Если examOwner='auto' — записываем фактического принимающего,
-    чтобы ручной импорт/редактирование не «забывали» его. */
+    чтобы ручной импорт/редактирование не «забывали» его. Берём именно того,
+    кто реально стоит на слоте зачёта, иначе строка «принимающий зачёт» в
+    документах расходилась бы с колонкой часов в календарном графике. */
  if(model.examOwner==='auto'){
-  const auto=creditOwnerName();
+  const ci=creditSlotIndex();
+  const auto=String(ci>=0?(model.assignments[ci]||''):'').trim()||creditOwnerName();
   if(auto){model.examOwner=auto;const sel=$('examOwner');if(sel)sel.value=auto}
  }
  model.assignments=owners;model.approved=false;assignmentRepairNotice='';persist();teachersUI();stats();calendarUI();themeUI();detailUI();
@@ -237,10 +240,19 @@ function creditSlotIndex(){
  const found=schedule.slots.map((s,i)=>isDifferentiatedCredit(s)?i:-1).filter(i=>i>=0);
  return found.length?found[found.length-1]:-1;
 }
-/* Основной руководитель практики: наибольший объём нагрузки, при равенстве — первый в списке.
-   Именно он по умолчанию принимает дифференцированный зачёт. */
+/* Основной руководитель практики. Пока расчасовка есть — им считается тот, за
+   кем фактически закреплено больше всего часов: именно его часы видны в
+   документах, и «принимающий зачёт» обязан совпадать с колонкой часов.
+   До расчёта (или при неполной расчасовке) берётся наибольший по заданной
+   нагрузке, при равенстве — первый в списке. */
 function autoCreditOwner(){
  const people=teacherList();if(!people.length)return '';
+ const actual={};
+ schedule.slots.forEach((s,i)=>{const n=String(model.assignments[i]||'').trim();if(n)actual[n]=(actual[n]||0)+1});
+ const named=people.filter(t=>actual[String(t.name||'').trim()]);
+ if(named.length===people.length&&Object.keys(actual).every(n=>people.some(t=>String(t.name||'').trim()===n))){
+  return named.reduce((best,t)=>(actual[String(t.name).trim()]||0)>(actual[String(best.name).trim()]||0)?t:best,named[0]).name;
+ }
  return people.reduce((best,t)=>(Number(t.hours)||0)>(Number(best.hours)||0)?t:best,people[0]).name;
 }
 function creditTeacherForDay(di){
@@ -1363,11 +1375,25 @@ function dayResponsible(di){
 }
 /* Часы преподавателей внутри одной темы — для колонок «Руководитель практики»
    и «Преподаватели (часы / лимит)»: считается по фактическим назначениям. */
+/* Часы внутри темы даются с разбивкой по датам: тема может идти в нескольких
+   днях, и «Королюк — 7 ч» без дат читалось как семичасовой день при лимите 3 ч. */
 function topicTeacherLines(ti){
- const acc={};
- schedule.slots.forEach((s,i)=>{if(s.topic!==ti)return;const n=model.assignments[i]||'';if(n)acc[n]=(acc[n]||0)+1});
- return Object.entries(acc).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],'ru'))
-  .map(([n,h])=>'<span class="responsible-name">'+esc(n)+'</span> — '+h+' ч').join('<br>');
+ const acc=new Map();
+ schedule.slots.forEach((s,i)=>{
+  if(s.topic!==ti)return;
+  const n=model.assignments[i]||'';if(!n)return;
+  if(!acc.has(n))acc.set(n,new Map());
+  const byDate=acc.get(n),d=s.date||(schedule.days[s.day]||{}).date;
+  byDate.set(d,(byDate.get(d)||0)+1);
+ });
+ return [...acc.entries()]
+  .map(([n,byDate])=>[n,[...byDate.values()].reduce((a,b)=>a+b,0),byDate])
+  .sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],'ru'))
+  .map(([n,h,byDate])=>{
+   const per=[...byDate.entries()].sort((a,b)=>String(a[0]).localeCompare(String(b[0])))
+    .map(([d,c])=>fmtDate(d).slice(0,5)+' — '+c+' ч').join('; ');
+   return '<span class="responsible-name">'+esc(n)+'</span> — '+h+' ч'+(byDate.size>1?'<br><span class="muted">('+esc(per)+')</span>':'');
+  }).join('<br>');
 }
 /* Даты темы в виде «01.12.2026 (4 ч)» — по одной строке на дату. */
 function topicDateCell(ti){
