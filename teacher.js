@@ -183,6 +183,9 @@ function maxFlow(dayCaps,people,lockedInfo){
 }
 function distribute(){
  model.method=$('method').value;model.examOwner=$('examOwner').value;
+ /* Если в поле «Общий объём (часы)» введено другое число — сначала приводим
+    график к нему: расчёт идёт по тому объёму, который видит пользователь. */
+ if(applyLoadTarget(true))fillMetadata();
  /* Сначала система сама приводит дни к разрешённым часам (6/8), если режим строгих часов включён. */
  const rebuilt=autoFixDayHours();
  if(rebuilt){fillMetadata();calendarUI();themeUI();detailUI();assignmentRepairNotice='Дни с недопустимым количеством часов пересобраны автоматически: теперь в каждом дне только '+allowedDayHours().join(' или ')+' ч.';}
@@ -334,9 +337,61 @@ function extendDates(dates,need){
  }
  return out;
 }
+/* Поле «Общий объём (часы)» — источник истины для объёма графика. Файл может
+   содержать 80 ч (весь курс), а в этом семестре нужно 72 ч: пользователь
+   вводит 72 в поле, и объём приводится к нему до пересборки дней и расчёта.
+   Без этого кнопки «Применить даты вручную», «Пересобрать часы по лимитам» и
+   «Рассчитать график преподавателей» молча работали с объёмом из файла, и
+   введённые 72 ч превращались обратно в 80. */
+function loadTargetHours(){
+ const raw=String($('scheduleTotal')?.value||'').trim();
+ if(!raw)return null;
+ const want=Number(raw);
+ return Number.isInteger(want)&&want>0?want:null;
+}
+/* Приводит часы графика к введённому объёму: лишние часы снимаются с конца,
+   недостающие добавляются в последнюю тему. Темы без часов удаляются, дни
+   перенумеровываются, назначения обрезаются/дополняются вместе с часами. */
+function applyLoadTarget(quiet){
+ const want=loadTargetHours(),cur=schedule.slots.length;
+ if(want===null||!cur||want===cur)return false;
+ const ordered=schedule.slots.map((s,i)=>({s,i}))
+  .sort((a,b)=>a.s.day-b.s.day||(a.s.order||0)-(b.s.order||0)).map(x=>x.s);
+ const kept=want<cur?ordered.slice(0,want):ordered.slice();
+ if(want>cur){
+  const last=kept[kept.length-1];
+  for(let k=cur;k<want;k++)kept.push({day:last.day,date:last.date,order:(last.order||0)+(k-cur)+1,topic:last.topic});
+ }
+ const dayKey=new Map(),days=[];
+ kept.forEach(s=>{
+  const d=s.date||(schedule.days[s.day]||{}).date;
+  if(!dayKey.has(d)){dayKey.set(d,days.length);days.push({date:d,hours:0})}
+  s.day=dayKey.get(d);
+  days[s.day].hours++;
+ });
+ const order=[...days.keys()].sort((a,b)=>days[a].date.localeCompare(days[b].date));
+ const dayRemap=new Map(order.map((old,n)=>[old,n]));
+ const sortedDays=order.map(old=>days[old]);
+ kept.forEach(s=>{s.day=dayRemap.get(s.day)});
+ const usedTopics=[...new Set(kept.map(s=>s.topic))].sort((a,b)=>a-b);
+ const topicRemap=new Map(usedTopics.map((old,n)=>[old,n]));
+ const topics=usedTopics.map(t=>({...clone(schedule.topics[t]||{}),hours:0}));
+ kept.forEach(s=>{s.topic=topicRemap.get(s.topic);topics[s.topic].hours++});
+ kept.sort((a,b)=>a.day-b.day||(a.order||0)-(b.order||0));
+ kept.forEach((s,i)=>{s.order=i+1});
+ const oldAssign=model.assignments||[];
+ model.assignments=kept.map((s,i)=>String(oldAssign[ordered.indexOf(s)]||''));
+ schedule={...schedule,days:sortedDays,topics,slots:kept};
+ model.approved=false;
+ if(!quiet){persist();teachersUI();stats();calendarUI();themeUI();detailUI();studentsUI();fillMetadata()}
+ return true;
+}
 /* Ядро автокоррекции: перекладывает общий объём по рабочим дням строго
    на разрешённые значения (6/8), сохраняя порядок и состав тем. */
 function rebuildToStrictHours(dates,opts={}){
+ /* Введённый «Общий объём (часы)» главнее объёма из файла: приводим часы
+    к нему, иначе 72 ч из формы снова превращались бы в 80 ч из графика. */
+ if(applyLoadTarget(true))fillMetadata();
  const total=schedule.slots.length,min=dailyMin(),max=dailyMax(),allowed=allowedDayHours();
  const quiet=!!opts.quiet;
  const say=(html)=>{if(!quiet&&$('importStatus'))$('importStatus').innerHTML=html};
@@ -748,6 +803,7 @@ function fillMetadata(){
    даты берутся из указанного периода (по умолчанию — только рабочие дни). */
 function applyManualDates(){
  if(!schedule.days.length){$('importStatus').innerHTML='<span class="danger">Сначала загрузите график — пока нет дней, которые можно перенести.</span>';return}
+ applyLoadTarget(true);
  schedule.title=$('scheduleTitle').value.trim()||schedule.title;
  schedule.group=$('scheduleGroup').value.trim()||schedule.group;
  const start=$('scheduleStart').value,end=$('scheduleEnd').value,weekends=$('datesAllowWeekends')?.checked;
@@ -1130,6 +1186,9 @@ function applySemesterSplit(){
  if(creditSlotIndex()<0&&model.examOwner&&model.examOwner!=='auto')model.examOwner='auto';
  persist();
  teachersUI();stats();calendarUI();themeUI();detailUI();studentsUI();syncSemesterUI();refreshPortalDocsPreview();
+ /* Поле объёма показывает часы текущего среза, иначе следующая же правка
+    дат или пересборка вернула бы график к полному объёму. */
+ fillMetadata();
  $('importStatus').innerHTML=`<span class="ok">Оставлен период текущего семестра: ${totalHours()} ч · ${schedule.days.length} дн. (${datesLabel()}). Полный график (${semesterFullHours()} ч · ${(semesterBackup()||schedule).days.length} дн.) сохранён — вернётся кнопкой «Вернуть полный график».</span>`;
  const note=hoursRecalculated?'Готовая расчасовка сохранена, нагрузка преподавателей пересчитана по оставшимся часам.':(filled?'Внимание: часть часов текущего периода не была распределена — проверьте нагрузку преподавателей и нажмите «Рассчитать график преподавателей».':'Распределения не было — задайте нагрузку преподавателей и рассчитайте график.');
  say(`<span class="ok"><b>Практика разделена.</b> В работе ${totalHours()} ч из ${semesterFullHours()} ч. ${note}</span>`);
@@ -1158,7 +1217,7 @@ function restoreFullSchedule(){
  }
  model.semesterSplit=false;model.semesterBackup=null;model.semesterFrom='';model.semesterTo='';model.approved=false;
  persist();
- teachersUI();stats();calendarUI();themeUI();detailUI();studentsUI();syncSemesterUI();refreshPortalDocsPreview();
+ fillMetadata();teachersUI();stats();calendarUI();themeUI();detailUI();studentsUI();syncSemesterUI();refreshPortalDocsPreview();
  $('importStatus').innerHTML=`<span class="ok">Вернули весь график практики: ${totalHours()} ч · ${schedule.days.length} дн. (${datesLabel()}).</span>`;
  if(host)host.innerHTML='<span class="ok">Разделение снято — снова виден весь график целиком.</span>';
 }
@@ -1373,26 +1432,27 @@ function dayResponsible(di){
  const best=Object.entries(acc).sort((a,b)=>b[1]-a[1])[0];
  return best?best[0]:'';
 }
-/* Часы преподавателей внутри одной темы — для колонок «Руководитель практики»
-   и «Преподаватели (часы / лимит)»: считается по фактическим назначениям. */
-/* Часы внутри темы даются с разбивкой по датам: тема может идти в нескольких
-   днях, и «Королюк — 7 ч» без дат читалось как семичасовой день при лимите 3 ч. */
+/* Часы преподавателей внутри одной темы — для колонки «Руководитель практики».
+   Строки идут по датам в том же порядке, что и колонка «Дата проведения»,
+   поэтому против каждой даты видно, кто и сколько часов вёл именно в этот день:
+   «16.12 — Королюк И.В. — 3 ч, Харченко М.В. — 1 ч». Сумма часов без дат
+   вводила в заблуждение: «Королюк — 7 ч» выглядело как нарушение лимита 3 ч/день,
+   хотя это 2+3+2 часа в трёх разных днях. */
 function topicTeacherLines(ti){
- const acc=new Map();
+ const byDate=new Map();
  schedule.slots.forEach((s,i)=>{
   if(s.topic!==ti)return;
-  const n=model.assignments[i]||'';if(!n)return;
-  if(!acc.has(n))acc.set(n,new Map());
-  const byDate=acc.get(n),d=s.date||(schedule.days[s.day]||{}).date;
-  byDate.set(d,(byDate.get(d)||0)+1);
+  const d=s.date||(schedule.days[s.day]||{}).date;if(!d)return;
+  if(!byDate.has(d))byDate.set(d,new Map());
+  const per=byDate.get(d),n=String(model.assignments[i]||'').trim()||'не назначено';
+  per.set(n,(per.get(n)||0)+1);
  });
- return [...acc.entries()]
-  .map(([n,byDate])=>[n,[...byDate.values()].reduce((a,b)=>a+b,0),byDate])
-  .sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],'ru'))
-  .map(([n,h,byDate])=>{
-   const per=[...byDate.entries()].sort((a,b)=>String(a[0]).localeCompare(String(b[0])))
-    .map(([d,c])=>fmtDate(d).slice(0,5)+' — '+c+' ч').join('; ');
-   return '<span class="responsible-name">'+esc(n)+'</span> — '+h+' ч'+(byDate.size>1?'<br><span class="muted">('+esc(per)+')</span>':'');
+ if(!byDate.size)return '';
+ return [...byDate.entries()].sort((a,b)=>String(a[0]).localeCompare(String(b[0])))
+  .map(([d,per])=>{
+   const who=[...per.entries()].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],'ru'))
+    .map(([n,h])=>'<span class="responsible-name">'+esc(n)+'</span> — '+h+' ч').join(', ');
+   return '<b>'+esc(fmtDate(d).slice(0,5))+'</b> — '+who;
   }).join('<br>');
 }
 /* Даты темы в виде «01.12.2026 (4 ч)» — по одной строке на дату. */
