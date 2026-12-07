@@ -65,6 +65,9 @@ function invalidate(){model.approved=false;model.assignments=[];persist();stats(
 function refreshPortalDocsPreview(){const host=$('portalDocsPreview');if(host&&host.innerHTML)previewPortalDocs()}
 function check(){
  const errors=[],warnings=[],people=teacherList(),total=totalHours(),sum=people.reduce((a,t)=>a+(Number(t.hours)||0),0);
+ /* Назначенные часы считаем только по реально заполненным слотам: пустые
+    остаются для дозаполнения, и их количество не делает график ошибочным. */
+ const assignedCount=(model.assignments||[]).filter(n=>String(n||'').trim()).length;
  if(!schedule.slots.length)errors.push('В графике нет часовых слотов.');
  if(schedule.slots.some(s=>!schedule.days[s.day]||!schedule.topics[s.topic]))errors.push('В графике есть часы без корректной даты или темы.');
  if(model.teachers.some(t=>!String(t.name||'').trim()&&(Number(t.hours)||0)>0))errors.push('Указаны часы без ФИО преподавателя.');
@@ -82,13 +85,15 @@ function check(){
  if(overDays.length)errors.push(`В эти дни запланировано больше ${dailyMax()} ч — физически распределить нечем: ${overDays.map(x=>fmtDate(x.d.date)+' ('+x.h+' ч)').join(', ')}. Система может пересобрать дни автоматически — нажмите «Пересобрать часы по лимитам».`);
  const badDays=invalidDayHoursList();
  if(badDays.length)errors.push(`В дне может быть только ${allowedDayHours().join(' или ')} ч. Сейчас в эти дни другое количество: ${badDays.map(x=>fmtDate(x.d.date)+' ('+x.h+' ч)').join(', ')}. Нажмите «Пересобрать часы по лимитам» — система сама разложит часы строго по ${allowedDayHours().join('/')}.`);
- if(model.assignments.length&&model.assignments.length!==total)errors.push('Количество назначений не совпадает с числом часов графика.');
+ /* Если назначения заданы полностью — проверяем согласованность.
+    Частичные назначения (например, первые 72 ч заполнены, остальное пусто)
+    считаются корректными: они будут дозаполнены distribute(). */
  if(model.assignments.length===total){
   const counts={},daily={};model.assignments.forEach((n,i)=>{counts[n]=(counts[n]||0)+1;const di=schedule.slots[i].day;daily[n]??={};daily[n][di]=(daily[n][di]||0)+1});
   people.forEach(t=>{if((counts[t.name]||0)!==+t.hours)errors.push(`Нагрузка ${t.name}: назначено ${counts[t.name]||0} из ${t.hours} ч.`);for(const [di,h] of Object.entries(daily[t.name]||{}))if(h>effectiveCap(t))errors.push(`${t.name}: ${h} ч ${fmtDate(schedule.days[+di].date)}, лимит ${effectiveCap(t)} ч/день.`)});
   if(model.assignments.some(n=>!people.some(t=>t.name===n)))errors.push('Есть часы без действующего преподавателя.');
  }
- return {errors,total,sum,complete:!errors.length&&model.assignments.length===total};
+ return {errors,total,sum,complete:!errors.length&&model.assignments.length===total,assignedCount};
 }
 function teachersUI(){
  $('teachers').innerHTML=model.teachers.map((t,i)=>`<div class="row pp06-teacher-row">
@@ -149,13 +154,55 @@ function syncLoadLimits(){
 }
 function addTeacher(){model.teachers.push({name:'',hours:0,maxPerDay:6});persist();teachersUI();stats();}
 function removeTeacher(i){model.teachers.splice(i,1);invalidate();teachersUI();}
+/* Закрепляет расчасовку, пришедшую из файла графика: Ф.И.О. из колонки
+   «Руководитель» уже лежат в слотах, здесь они переносятся в назначения, а
+   преподаватели добавляются в список. Незакреплённые часы делятся между ними
+   пропорционально уже расписанным — так сумма нагрузки сразу совпадает с
+   объёмом графика, и distribute() дозаполняет только пустую половину. */
+function adoptImportedTeachers(){
+ const names=new Set();
+ schedule.slots.forEach(s=>{const n=String(s.teacher||'').trim();if(n)names.add(n)});
+ if(!names.size)return null;
+ const counts={},maxDay={};
+ schedule.slots.forEach(s=>{
+  const n=String(s.teacher||'').trim();if(!n)return;
+  counts[n]=(counts[n]||0)+1;
+  const d=s.day;(maxDay[n]??={})[d]=((maxDay[n]||{})[d]||0)+1;
+ });
+ /* Дневной лимит не может быть меньше того, что уже стоит в файле: если у
+    человека 8 ч в день, лимит 6 сделал бы готовую расчасовку ошибочной. */
+ const peak=n=>Math.max(0,...Object.values(maxDay[n]||{}));
+ names.forEach(n=>{
+  const cap=Math.max(dailyMax(),peak(n));
+  const found=model.teachers.find(t=>String(t.name||'').trim()===n);
+  if(!found)model.teachers.push({name:n,hours:counts[n],maxPerDay:cap});
+  else found.maxPerDay=Math.max(Number(found.maxPerDay)||0,cap);
+ });
+ model.teachers.forEach(t=>{const n=String(t.name||'').trim();if(counts[n])t.hours=counts[n]});
+ /* Догоняем общий объём: остаток делим по долям закреплённых часов
+    (наибольшие остатки — первым), иначе сумма нагрузки не совпадёт с графиком. */
+ const total=totalHours();
+ let sum=model.teachers.reduce((a,t)=>a+(Number(t.hours)||0),0);
+ if(sum<total){
+  const extra=total-sum,list=[...names].map(n=>({n,p:counts[n]})).sort((a,b)=>b.p-a.p);
+  const base=list.reduce((a,x)=>a+x.p,0)||1;
+  const raw=list.map(x=>({n:x.n,v:extra*x.p/base}));
+  let given=0;raw.forEach(x=>{x.g=Math.floor(x.v);given+=x.g});
+  raw.sort((a,b)=>(b.v-b.g)-(a.v-a.g)).forEach(x=>{if(given<extra){x.g++;given++}});
+  raw.forEach(x=>{const t=model.teachers.find(t=>String(t.name||'').trim()===x.n);if(t)t.hours=(Number(t.hours)||0)+x.g});
+  sum=model.teachers.reduce((a,t)=>a+(Number(t.hours)||0),0);
+ }
+ model.assignments=schedule.slots.map(s=>String(s.teacher||'').trim());
+ model.approved=false;
+ return {hours:schedule.slots.filter(s=>String(s.teacher||'').trim()).length,people:names.size,sum};
+}
 function save(){model.method=$('method').value;model.examOwner=$('examOwner').value;model.approved=false;persist();stats();$('notice').textContent='Черновик сохранён на этом компьютере.';}
 function stats(){
- const c=check(),total=c.total,assigned=c.sum;
+ const c=check(),total=c.total,assigned=c.sum,filled=c.assignedCount||0;
  if($('studentsSection')&&typeof studentsUI==='function')studentsUI();
- $('metricTotal').textContent=total+' ч';$('assigned').textContent=assigned+' ч';$('unknown').textContent=(total-assigned)+' ч';$('state').textContent=model.approved?'Утверждён':'Черновик';
+ $('metricTotal').textContent=total+' ч';$('assigned').textContent=assigned+' ч';$('unknown').textContent=(total-filled)+' ч';$('state').textContent=model.approved?'Утверждён':'Черновик';
  const errorList=c.errors.map(error=>`<li><b>${esc(error)}</b><br><span class="validation-advice">${esc(adviceForError(error))}</span>${quickFixButtons(error)}</li>`).join('');
- const statusBody=c.errors.length?`<div class="validation-errors"><b>Нужно проверить настройки:</b><ul>${errorList}</ul></div>`:model.assignments.length===total?`<p class="ok">Распределение сформировано: ${total} ч. Можно проверить календарь и утвердить график.</p>`:`<p class="ok">Суммарная нагрузка соответствует графику (${total} ч).</p><div class="validation-next"><b>Следующий шаг:</b> нажмите «Рассчитать график преподавателей». Система распределит часы по дням с учётом общей нагрузки и дневного лимита каждого преподавателя.</div>`;
+ const statusBody=c.errors.length?`<div class="validation-errors"><b>Нужно проверить настройки:</b><ul>${errorList}</ul></div>`:c.complete?`<p class="ok">Распределение сформировано: ${total} ч. Можно проверить календарь и утвердить график.</p>`:filled?`<p class="ok">Часть часов уже закреплена за преподавателями: ${filled} из ${total} ч — обычно так бывает, когда в файл графика Ф.И.О. вписаны только для первой половины практики.</p><div class="validation-next"><b>Следующий шаг:</b> нажмите «Рассчитать график преподавателей» — закреплённые из файла ${filled} ч останутся нетронутыми, система подставит преподавателей только в пустые ${total-filled} ч.</div>`:`<p class="ok">Суммарная нагрузка соответствует графику (${total} ч).</p><div class="validation-next"><b>Следующий шаг:</b> нажмите «Рассчитать график преподавателей». Система распределит часы по дням с учётом общей нагрузки и дневного лимита каждого преподавателя.</div>`;
  $('status').innerHTML=statusBody+(assignmentRepairNotice?`<div class="validation-repair">${esc(assignmentRepairNotice)}</div>`:'');
  $('publishBtn').disabled=!c.complete;
  $('capacitySummary').innerHTML=(semesterNoticeHtml()||'')+'<table><thead><tr><th>Преподаватель</th><th>Всего назначено</th><th>Максимум в день</th><th>Использовано по дням</th></tr></thead><tbody>'+teacherList().map(t=>{
@@ -163,11 +210,18 @@ function stats(){
   return `<tr><td>${esc(t.name)}</td><td>${t.hours} ч</td><td>${effectiveCap(t)} ч${effectiveCap(t)<+t.maxPerDay?` <small>(лимит ${t.maxPerDay} ограничен общим ${dailyMax()} ч)</small>`:''}</td><td>${Object.entries(per).map(([d,h])=>`${fmtDate(schedule.days[+d].date)} — ${h}/${effectiveCap(t)} ч`).join('; ')||'—'}</td></tr>`
  }).join('')+'</tbody></table>';
 }
-function maxFlow(dayCaps,people,lockedInfo){
+/* opts.required — сколько часов нужно разложить (по умолчанию весь график);
+   opts.need(ti) — сколько часов дать преподавателю (по умолчанию его нагрузка);
+   opts.capFor(ti,di) — сколько часов преподавателю можно в этот день
+   (по умолчанию дневный лимит). Через них работает дозаполнение графика,
+   где часть часов уже закреплена и лимит дня частично выбран. */
+function maxFlow(dayCaps,people,lockedInfo,opts={}){
+ const needOf=(ti)=>opts.need?opts.need(ti):+people[ti].hours;
+ const capOf=(ti,di)=>opts.capFor?Math.max(0,opts.capFor(ti,di)):effectiveCap(people[ti]);
  const nT=people.length,nD=schedule.days.length,source=0,tBase=1,dBase=tBase+nT,sink=dBase+nD,N=sink+1,g=Array.from({length:N},()=>[]);
  const add=(u,v,c)=>{const a={to:v,cap:c,rev:g[v].length},b={to:u,cap:0,rev:g[u].length};g[u].push(a);g[v].push(b)};
- people.forEach((t,i)=>add(source,tBase+i,+t.hours-(lockedInfo?.teacher===i?1:0)));
- people.forEach((t,i)=>schedule.days.forEach((d,j)=>add(tBase+i,dBase+j,Math.max(0,effectiveCap(t)-(lockedInfo?.day===j&&lockedInfo?.teacher===i?1:0)))));
+ people.forEach((t,i)=>add(source,tBase+i,Math.max(0,needOf(i)-(lockedInfo?.teacher===i?1:0))));
+ people.forEach((t,i)=>schedule.days.forEach((d,j)=>add(tBase+i,dBase+j,Math.max(0,capOf(i,j)-(lockedInfo?.day===j&&lockedInfo?.teacher===i?1:0)))));
  schedule.days.forEach((d,j)=>add(dBase+j,sink,dayCaps[j]-(lockedInfo?.day===j?1:0)));
  let flow=0;
  while(true){
@@ -179,7 +233,7 @@ function maxFlow(dayCaps,people,lockedInfo){
   let f;while((f=dfs(source,1e9))>0)flow+=f;
  }
  const allocation=people.map((t,i)=>schedule.days.map((d,j)=>{const e=g[tBase+i].find(e=>e.to===dBase+j);return e?g[e.to][e.rev].cap:0}));
- return {flow,allocation,required:totalHours()-(lockedInfo?1:0)};
+ return {flow,allocation,required:(opts.required!==undefined?opts.required:totalHours())-(lockedInfo?1:0)};
 }
 function distribute(){
  model.method=$('method').value;model.examOwner=$('examOwner').value;
@@ -193,29 +247,44 @@ function distribute(){
  const errors=baseCheck.errors.filter(x=>!x.startsWith('Количество назначений')&&!x.startsWith('Нагрузка ')&&!x.startsWith('Есть часы'));
  if(errors.length){$('notice').innerHTML='<div class="validation-errors"><b>Не удалось рассчитать график.</b><ul>'+errors.map(e=>'<li>'+esc(e)+'<br><span class="validation-advice">'+esc(adviceForError(e))+'</span>'+quickFixButtons(e)+'</li>').join('')+'</ul></div>';return}
  if(!people.length){$('notice').textContent='Добавьте хотя бы одного преподавателя.';return}
- const dayCaps=schedule.days.map((d,i)=>schedule.slots.filter(s=>s.day===i).length);
+ const total=totalHours();
+ /* Закреплённые часы — те, что пришли с Ф.И.О. прямо из файла графика
+    (они лежат в slot.teacher). Ранее рассчитанный вариант закреплением не
+    считается: иначе пересчёт после правки нагрузки ничего не менял бы. */
+ const owners=schedule.slots.map(s=>String(s.teacher||'').trim());
+ const pinnedCount={},pinnedPerDay={};let pinnedTotal=0;
+ owners.forEach((n,i)=>{
+  if(!n)return;
+  pinnedTotal++;pinnedCount[n]=(pinnedCount[n]||0)+1;
+  const d=schedule.slots[i].day;
+  (pinnedPerDay[d]??={})[n]=(pinnedPerDay[d][n]||0)+1;
+ });
+ const dayCaps=schedule.days.map((d,i)=>schedule.slots.filter(s=>s.day===i).length-(Object.values(pinnedPerDay[i]||{}).reduce((a,b)=>a+b,0)));
  let locked=null;
  /* Зачёт всегда закрепляется за ответственным: выбранный в форме либо
-    основной руководитель (наибольшая нагрузка) — при режиме «По алгоритму». */
+    основной руководитель (наибольшая нагрузка) — при режиме «По алгоритму».
+    Если этот час уже закреплён за кем-то, второй раз его не занимаем. */
  const creditIdx=creditSlotIndex();
  const wantedOwner=String(model.examOwner||'').trim();
  const ownerName=wantedOwner&&wantedOwner!=='auto'?wantedOwner:autoCreditOwner();
- if(creditIdx>=0&&ownerName){
+ if(creditIdx>=0&&ownerName&&!owners[creditIdx]){
   const ti=people.findIndex(t=>t.name===ownerName),day=schedule.slots[creditIdx].day;
   if(ti>=0&&+people[ti].hours>=1&&effectiveCap(people[ti])>=1)locked={teacher:ti,day,slot:creditIdx};
- } else if(model.examOwner!=='auto'){
-  const ti=people.findIndex(t=>t.name===model.examOwner),last=schedule.slots.length-1,day=schedule.slots[last].day;
+ } else if(model.examOwner!=='auto'&&!owners[total-1]){
+  const ti=people.findIndex(t=>t.name===model.examOwner),last=total-1,day=schedule.slots[last].day;
   if(ti<0){$('notice').textContent='Выбранный преподаватель не найден.';return}
   if(+people[ti].hours<1||effectiveCap(people[ti])<1){$('notice').textContent='Для ответственного за зачёт не хватает общей или дневной нагрузки (проверьте «Максимум часов в день» преподавателя и общий максимум).';return}
   locked={teacher:ti,day,slot:last};
  }
- const result=maxFlow(dayCaps,people,locked);
- if(result.flow!==result.required){$('notice').innerHTML='<div class="validation-errors"><b>Не удалось распределить все часы.</b><p>Сейчас можно назначить '+result.flow+' из '+result.required+' ч.</p><ol><li>Проверьте, что сумма общей нагрузки преподавателей равна объёму графика.</li><li>Увеличьте «Максимум часов в день» у преподавателей, которым не хватает дневной ёмкости.</li><li>Если лимиты уже максимальны, добавьте преподавателя или распределите часы по большему числу дней.</li><li>После изменений снова нажмите «Рассчитать график преподавателей».</li></ol></div>';return}
- const owners=Array(totalHours()).fill('');
- if(locked)owners[locked.slot!==undefined?locked.slot:owners.length-1]=people[locked.teacher].name;
+ const needOf=(ti)=>Math.max(0,(+people[ti].hours||0)-(pinnedCount[people[ti].name]||0));
+ const capFor=(ti,di)=>Math.max(0,effectiveCap(people[ti])-((pinnedPerDay[di]||{})[people[ti].name]||0));
+ const result=maxFlow(dayCaps,people,locked,{need:needOf,capFor,required:total-pinnedTotal});
+ if(result.flow!==result.required){
+  const lack=result.required-result.flow;
+  $('notice').innerHTML='<div class="validation-errors"><b>Не удалось распределить все часы.</b><p>Сейчас можно назначить '+result.flow+' из '+result.required+' ч'+(pinnedTotal?` (ещё ${pinnedTotal} ч уже закреплено за преподавателями)`:'')+', не хватает '+lack+' ч.</p><ol><li>Проверьте, что сумма общей нагрузки преподавателей равна объёму графика '+total+' ч.</li><li>Увеличьте «Максимум часов в день» у преподавателей, которым не хватает дневной ёмкости.</li><li>Если лимиты уже максимальны, добавьте преподавателя или распределите часы по большему числу дней.</li><li>После изменений снова нажмите «Рассчитать график преподавателей».</li></ol></div>';return}
+ if(locked)owners[locked.slot!==undefined?locked.slot:total-1]=people[locked.teacher].name;
  schedule.days.forEach((d,di)=>{
-  let ids=schedule.slots.map((s,i)=>s.day===di?i:-1).filter(i=>i>=0);
-  if(locked&&locked.slot!==undefined)ids=ids.filter(i=>i!==locked.slot);
+  const ids=schedule.slots.map((s,i)=>s.day===di?i:-1).filter(i=>i>=0&&!owners[i]);
   let chunks=[];
   people.forEach((t,ti)=>{const count=result.allocation[ti][di];if(count>0)chunks.push({name:t.name,count})});
   if(model.method==='balanced'&&chunks.length>1)chunks.sort((a,b)=>a.count-b.count);
@@ -225,13 +294,17 @@ function distribute(){
     чтобы ручной импорт/редактирование не «забывали» его. Берём именно того,
     кто реально стоит на слоте зачёта, иначе строка «принимающий зачёт» в
     документах расходилась бы с колонкой часов в календарном графике. */
+ model.assignments=owners;
  if(model.examOwner==='auto'){
   const ci=creditSlotIndex();
-  const auto=String(ci>=0?(model.assignments[ci]||''):'').trim()||creditOwnerName();
+  const auto=String(ci>=0?(owners[ci]||''):'').trim()||creditOwnerName();
   if(auto){model.examOwner=auto;const sel=$('examOwner');if(sel)sel.value=auto}
  }
- model.assignments=owners;model.approved=false;assignmentRepairNotice='';persist();teachersUI();stats();calendarUI();themeUI();detailUI();
- const after=check();$('notice').innerHTML=after.errors.length?'<span class="danger">'+after.errors.map(esc).join(' · ')+'</span>':'<span class="ok">График рассчитан. Ни один преподаватель не превышает свой дневной лимит.</span>';
+ model.approved=false;assignmentRepairNotice='';persist();teachersUI();stats();calendarUI();themeUI();detailUI();
+ const after=check();
+ const stillEmpty=total-after.assignedCount;
+ const kept=pinnedTotal?` Закреплённые ${pinnedTotal} ч не изменялись.`:'';
+ $('notice').innerHTML=after.errors.length?'<span class="danger">'+after.errors.map(esc).join(' · ')+'</span>':'<span class="ok">График рассчитан. Ни один преподаватель не превышает свой дневной лимит.'+kept+(stillEmpty?` Осталось незаполненных часов: ${stillEmpty}.`:'')+'</span>';
 }
 function dayTopics(di){const acc=new Map();schedule.slots.forEach((s,i)=>{if(s.day!==di)return;let key=s.topic,old=acc.get(key)||0;acc.set(key,old+1)});return [...acc.entries()].map(([id,hours])=>({id,hours}));}
 function isDifferentiatedCredit(slot){
@@ -434,7 +507,14 @@ function rebuildToStrictHours(dates,opts={}){
  for(let i=0;i<k;i++){
   const date=datesUsed[i];
   newDays.push({date,hours:perDay[i]});
-  for(let h=0;h<perDay[i];h++){const slot=ordered[pos++];newSlots.push({day:i,date,order:h+1,topic:slot.topic})}
+  for(let h=0;h<perDay[i];h++){
+   const slot=ordered[pos++];
+   /* Закреплённое за преподавателем Ф.И.О. переезжает вместе со слотом:
+    раньше пересборка теряла уже сделанную расчасовку. */
+   const moved={day:i,date,order:h+1,topic:slot.topic};
+   if(String(slot.teacher||'').trim())moved.teacher=String(slot.teacher).trim();
+   newSlots.push(moved);
+  }
  }
  schedule.days=newDays;schedule.slots=newSlots;
  schedule.year=+newDays[0].date.slice(0,4);
@@ -747,6 +827,9 @@ function setImportTable(tables,name){
  const header=selected[0]||[],options=headers.map((x,i)=>`<option value="${i}">${esc(header[i]||x)}</option>`).join('');
  const find=re=>header.findIndex(x=>re.test(x));
  const date=find(/дат|числ|день/i),hours=find(/час|об[ъе]м|продолж/i),section=find(/раздел|код|пк/i);
+ /* Колонка преподавателя («Руководитель», «Преподаватель», «Ф.И.О.»): если она
+    есть, уже расписанные в ней часы становятся закреплёнными назначениями. */
+ const teacher=find(/руковод|преподават|ф\.?\s*и\.?\s*о|ведущ|закреп/i);
  /* Колонка тем: заголовок подходит И в ячейках есть длинные тексты.
     «Номер темы» с значениями «1-4», «5-8.» под правило не попадает — берутся
     «Виды работ, темы» (самая длинная текстовая колонка). */
@@ -755,14 +838,15 @@ function setImportTable(tables,name){
  const topicCandidates=[...header.keys()].filter(c=>/вид|тем|содержание|наимен|работ|задани/i.test(String(header[c]||''))&&!isMostlyNumeric(c));
  let topic=topicCandidates.length?topicCandidates.reduce((a,b)=>avgLen(b)>avgLen(a)?b:a):-1;
  if(topic<0)topic=guessLongestColumn(selected);
- if(topic<0||isMostlyNumeric(topic)||topic===date)topic=bestTextColumn(selected,date,hours,section);
- ['mapDate','mapTopic','mapHours','mapSection'].forEach(id=>$(id).innerHTML='<option value="-1">— не использовать —</option>'+options);
+ if(topic<0||isMostlyNumeric(topic)||topic===date)topic=bestTextColumn(selected,date,hours,section,teacher);
+ ['mapDate','mapTopic','mapHours','mapSection','mapTeacher'].forEach(id=>$(id).innerHTML='<option value="-1">— не использовать —</option>'+options);
  $('mapDate').value=date>=0?date:guessColumn(selected,/^\s*(?:\d{1,2}[./-]\d{1,2}[./-]\d{2,4}|\d{1,2}\s+(?:января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря)\s+\d{4})/i);
  $('mapTopic').value=topic>=0?topic:guessLongestColumn(selected);
  $('mapHours').value=hours>=0?hours:guessNumericColumn(selected);
  $('mapSection').value=section;
- editImportedRows(selected,[date,topic,hours,section].filter(x=>x>=0));
- $('importStatus').textContent=`Файл «${name}»: выбрана таблица с ${selected.length} строками. Проверьте соответствие столбцов, при необходимости исправьте значения прямо в таблице и примените график.`;
+ $('mapTeacher').value=teacher;
+ editImportedRows(selected,[date,topic,hours,section,teacher].filter(x=>x>=0));
+ $('importStatus').textContent=`Файл «${name}»: выбрана таблица с ${selected.length} строками. Проверьте соответствие столбцов, при необходимости исправьте значения прямо в таблице и примените график.`+(teacher>=0?' Найден столбец преподавателя — уже расписанные в нём часы будут закреплены, а остальные система заполнит сама.':'');
 }
 function guessColumn(rows,re){for(let c=0;c<Math.max(...rows.map(r=>r.length));c++)if(rows.slice(0,12).some(r=>re.test(String(r[c]||''))))return c;return -1}
 /* Лучшая текстовая колонка (темы): самая длинная среди нечисловых,
@@ -851,9 +935,11 @@ function editImportedRows(rows,editCols){
 }
 function applyImportedSchedule(){
  if(!releaseSplitForNewSchedule())return;
- const enteredBefore=+$('scheduleTotal').value;const rows=importedTables[0]||[],di=+$('mapDate').value,ti=+$('mapTopic').value,hi=+$('mapHours').value,si=+$('mapSection').value;
+ const enteredBefore=+$('scheduleTotal').value;const rows=importedTables[0]||[],di=+$('mapDate').value,ti=+$('mapTopic').value,hi=+$('mapHours').value,si=+$('mapSection').value,mi=+$('mapTeacher').value;
  if(di<0||ti<0){$('importStatus').textContent='Нужно указать столбцы даты и темы. Часы можно взять из отдельного столбца или из пометок вида (4) в ячейке даты.';return}
  const daysMap=new Map(),topicMap=new Map(),slots=[],newTopics=[];let currentDate='';
+ /* Ф.И.О. из колонки «Руководитель» пишутся прямо в слот: при пересборке дней
+    по лимитам слоты переносятся как объекты, поэтому закрепление уцелевает. */
  const addEntry=(date,h,topic,section)=>{
   if(!date||!Number.isInteger(h)||h<1)return;
   let dayIndex;if(!daysMap.has(date)){dayIndex=daysMap.size;daysMap.set(date,{date,hours:0})}else dayIndex=[...daysMap.keys()].indexOf(date);
@@ -861,8 +947,10 @@ function applyImportedSchedule(){
   const key=section+'|'+topic;let topicIndex;
   if(!topicMap.has(key)){topicIndex=newTopics.length;topicMap.set(key,topicIndex);newTopics.push({section,title:topic,hours:0})}else topicIndex=topicMap.get(key);
   newTopics[topicIndex].hours+=h;
-  for(let k=0;k<h;k++)slots.push({day:dayIndex,date,order:slots.filter(x=>x.day===dayIndex).length+1,topic:topicIndex});
- };
+  for(let k=0;k<h;k++)slots.push({day:dayIndex,date,order:slots.filter(x=>x.day===dayIndex).length+1,topic:topicIndex,
+   teacher:String(rowTeacherQueue.length?rowTeacherQueue.shift():(rowTeacherRest||'')).trim()});
+};
+ let rowTeacherQueue=[],rowTeacherRest='';
  rows.forEach((r,ri)=>{
   if(ri===0&&r.some(x=>/дат|тема|работ|час|раздел/i.test(String(x))))return;
   const dateCell=String(r[di]||'').trim();if(dateCell)currentDate=dateCell;
@@ -871,6 +959,15 @@ function applyImportedSchedule(){
   let rowHours=Number(htxt.replace(',','.'));
   if(!Number.isInteger(rowHours)||rowHours<1){const hm=(dateCell+' '+htxt).match(/\((\d+)\s*(?:ч|час)?\)|(\d+)\s*(?:ч|час(?:а|ов)?)\b/i);rowHours=hm?+(hm[1]||hm[2]):0}
   const section=si>=0?String(r[si]||'').trim():'';
+  /* В колонке «Руководитель» часы расписаны по Ф.И.О.: «Иванов И.И. — 2 ч Петров П.П. — 1 ч».
+     Разбираем пары и раздаём имена по слотам; если часов нет вовсе — считаем всю ячейку одним Ф.И.О. */
+  const rowTeacher=mi>=0?String(r[mi]||'').trim():'';
+  rowTeacherQueue=[];rowTeacherRest='';
+  if(rowTeacher){
+   const pairs=[...rowTeacher.matchAll(/([^—–\-\d]+?)\s*[—–\-]\s*(\d+)\s*ч/ig)];
+   if(pairs.length)pairs.forEach(m=>{const name=String(m[1]||'').trim();for(let k=0;k<(+m[2]||0);k++)rowTeacherQueue.push(name)});
+   else rowTeacherRest=rowTeacher;
+  }
   const dateTokens=[...String(dateCell||currentDate).matchAll(/(\d{1,2}[./-]\d{1,2}[./-]\d{2,4}|\d{1,2}\s+(?:января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря)\s+\d{4})(?:\s*\((\d+)\s*(?:ч|час(?:а|ов)?)?\))?/gi)];
   if(dateTokens.length>1&&dateTokens.every(m=>m[2])){
    dateTokens.forEach(m=>addEntry(dateISO(m[1]),+m[2],title,section));
@@ -890,8 +987,12 @@ function applyImportedSchedule(){
  fillMetadata();
  /* Файлы учебных графиков часто содержат 4/7/9/11 ч в день — система сразу приводит раскладку к 6/8. */
  const fixedAfterImport=autoFixDayHours();
+ /* Часы, расписанные в файле по Ф.И.О., закрепляем и добавляем преподавателей
+    в список: если в графике заполнена первая половина практики, вторая
+    останется пустой — её дозаполнит «Рассчитать график преподавателей». */
+ const pinned=adoptImportedTeachers();
  persist();$('importMapping').classList.add('hidden');
- $('importStatus').innerHTML=`<span class="ok">График импортирован: ${schedule.days.length} дней, ${schedule.topics.length} тем, ${slots.length} часов.</span>${fixedAfterImport?` <b>Дни автоматически пересобраны строго по ${allowedDayHours().join(' или ')} ч.</b>`:''} Теперь задайте общую нагрузку и дневной максимум каждого преподавателя.`;
+ $('importStatus').innerHTML=`<span class="ok">График импортирован: ${schedule.days.length} дней, ${schedule.topics.length} тем, ${slots.length} часов.</span>${fixedAfterImport?` <b>Дни автоматически пересобраны строго по ${allowedDayHours().join(' или ')} ч.</b>`:''} ${pinned?`<b>Из файла перенесена расчасовка: ${pinned.hours} ч закреплено за ${pinned.people} преподават.</b> Остальные ${totalHours()-pinned.hours} ч дозаполнит кнопка «Рассчитать график преподавателей».`:'Теперь задайте общую нагрузку и дневной максимум каждого преподавателя.'}`;
  teachersUI();stats();calendarUI();themeUI();detailUI();
  const entered=enteredBefore;if(entered&&entered!==slots.length)$('importStatus').innerHTML+=`<p class="danger">Внимание: введённый общий объём ${entered} ч не совпадает с извлечёнными ${slots.length} ч. Используется сумма строк графика.</p>`;
 }
