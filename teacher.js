@@ -534,18 +534,64 @@ function datePlanText(plan){
  const desc=b===0?`${a}×${plan.max} ч`:a===0?`${b}×${plan.min} ч`:`${a}×${plan.max} ч + ${b}×${plan.min} ч`;
  return `${plan.total} ч по ${plan.k} ${plan.week==='6'?'дням (пн–сб)':'рабочим дням (пн–пт)'}: ${desc}`;
 }
+/* Приводит сумму нагрузки преподавателей к объёму графика: при обрезке
+   графика (108 → 72 ч) часы нельзя оставлять прежними, иначе проверка
+   ругалась бы на несовпадение сумм. Снимаем лишнее с тех, у кого меньше
+   закреплённых из файла часов, — закреплённая расчасовка не страдает. */
+function fitTeacherLoad(){
+ const total=totalHours(),people=teacherList();
+ if(!people.length||!total)return false;
+ const pinned={};
+ schedule.slots.forEach(s=>{const n=String(s.teacher||'').trim();if(n)pinned[n]=(pinned[n]||0)+1});
+ const sum=people.reduce((a,t)=>a+(+t.hours||0),0);
+ if(sum===total)return false;
+ if(sum<total){
+  const extra=total-sum,list=people.map(t=>({t,p:pinned[String(t.name).trim()]||0}));
+  const base=list.reduce((a,x)=>a+x.p,0);
+  if(base>0){
+   const raw=list.map(x=>({t:x.t,v:extra*x.p/base}));
+   let given=0;raw.forEach(x=>{x.g=Math.floor(x.v);given+=x.g});
+   raw.sort((a,b)=>(b.v-b.g)-(a.v-a.g)).forEach(x=>{if(given<extra){x.g++;given++}});
+   raw.forEach(x=>{x.t.hours=(+x.t.hours||0)+x.g});
+  }else{
+   people.forEach((t,i)=>{t.hours=(+t.hours||0)+Math.floor(extra/people.length)+(i<extra%people.length?1:0)});
+  }
+ }else{
+  let excess=sum-total;
+  const order=[...people].sort((a,b)=>(+a.hours||0)-(+b.hours||0));
+  for(const t of order){
+   if(excess<=0)break;
+   const keep=Math.min(+t.hours||0,pinned[String(t.name).trim()]||0);
+   const take=Math.min(Math.max(0,(+t.hours||0)-keep),excess);
+   t.hours=(+t.hours||0)-take;excess-=take;
+  }
+  for(const t of order){
+   if(excess<=0)break;
+   const take=Math.min(+t.hours||0,excess);
+   t.hours=(+t.hours||0)-take;excess-=take;
+  }
+ }
+ persist();
+ return true;
+}
 /* Расставляет даты по параметрам: период из формы, 6–8 ч в день, суббота —
    по галочке. Вызывается кнопкой и автоматически при импорте файла без дат. */
 function assignDatesFromPeriod(){
  if(!schedule.slots.length){$('importStatus').innerHTML='<span class="danger">Сначала загрузите график — расставлять даты пока не к чему.</span>';return false}
  const sat=$('datesAllowSaturday');
  if(sat){model.workDays=sat.checked?'6':'5';if($('workDays'))$('workDays').value=model.workDays;persist()}
+ /* Поле «Общий объём (часы)» главнее объёма из файла: введённые 72 ч не должны
+    снова превращаться в 108. Приводим часы к введённому значению до расчёта
+    плана, а поля периода не трогаем — applyLoadTarget(true) их не переписывает. */
+ const trimmed=applyLoadTarget(true);
+ if(trimmed)fitTeacherLoad();
  const plan=datePlan();
  if(!plan.ok){$('importStatus').innerHTML='<span class="danger">'+esc(plan.reason)+'</span>';return false}
  relayoutSlots(plan.dates,plan.perDay);
  fillMetadata();teachersUI();stats();calendarUI();themeUI();detailUI();studentsUI();
  const span=`${fmtDate(plan.dates[0])} — ${fmtDate(plan.dates[plan.dates.length-1])}`;
  $('importStatus').innerHTML=`<span class="ok">Даты расставлены по параметрам: ${esc(datePlanText(plan))}, период ${span}.</span>`+
+  (trimmed?` <b>Объём приведён к введённым ${plan.total} ч.</b>`:'')+
   (plan.extended?` <b class="danger">В выбранном периоде ${plan.periodDays} дней — этого не хватило, последние дни вышли за дату окончания. Расширьте период или измените лимиты.</b>`:'')+
   ' <span class="muted">Распределение преподавателей сброшено — рассчитайте его заново.</span>';
  return true;
