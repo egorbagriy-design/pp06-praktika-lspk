@@ -396,7 +396,7 @@ function candidateDates(){
 }
 /* Дополняет список дат рабочими днями по порядку — когда для строгой раскладки
    не хватает дней в выбранном периоде. */
-function extendDates(dates,need){
+function extendDates(dates,need,anyDay){
  const out=dates.slice();
  if(out.length>=need)return out;
  let cur=out.length?new Date(out[out.length-1]+'T00:00:00'):new Date();
@@ -405,10 +405,159 @@ function extendDates(dates,need){
  while(out.length<need&&guard++<400){
   cur.setDate(cur.getDate()+1);
   const s=iso(cur);
-  if(out.includes(s)||!isWorkDay(s))continue;
+  if(out.includes(s))continue;
+  if(!anyDay&&!isWorkDay(s))continue;
   out.push(s);
  }
  return out;
+}
+/* Галочка «суббота — учебный день»: включает шестидневную неделю и сразу
+   пересобирает дни, если график уже есть. */
+function toggleSaturday(checked){
+ model.workDays=checked?'6':'5';
+ if($('workDays'))$('workDays').value=model.workDays;
+ persist();
+ if(schedule.slots.length&&strictDayHours())assignDatesFromPeriod();
+}
+/* Даты выбранного периода (дата начала обязательна, окончания — нет): только
+   рабочие дни выбранной недели, а с «переносить по всем календарным дням» —
+   все подряд. Нужно для расстановки календаря, когда дат в файле нет. */
+function isWorkDayFor(dateStr,week){
+ const d=new Date(String(dateStr)+'T00:00:00');
+ if(Number.isNaN(d.getTime()))return true;
+ const dow=d.getDay(); // 0 — воскресенье, 6 — суббота
+ if(dow===0)return false;
+ if(dow===6)return week==='6';
+ return true;
+}
+/* Часы по дням для строгой раскладки: каждый день ровно минимум или ровно
+   максимум, «максимумы» распределены равномерно по всему периоду. */
+function strictPerDay(combo,k,min,max,total){
+ if(combo.soft){
+  /* Строгий режим выключен: набираем максимум, остаток — в последний день. */
+  const out=Array(k).fill(max);let rest=(total||0)-max*k;
+  for(let i=k-1;i>=0&&rest>0;i--){const take=Math.min(max-min,rest);out[i]-=take;rest-=take}
+  return out;
+ }
+ const perDay=Array(k).fill(min);
+ if(combo.a>1){const step=(k-1)/(combo.a-1);for(let i=0;i<combo.a;i++)perDay[Math.round(i*step)]=max}
+ else if(combo.a===1)perDay[Math.floor(k/2)]=max;
+ return perDay;
+}
+/* План расстановки дат по параметрам: сколько дней нужно, какие это даты и
+   сколько часов в каждом дне. Ничего не меняет — только считает, чтобы можно
+   было показать пользователю предложение до применения. */
+function datePlan(){
+ const total=totalHours();
+ if(!total)return {ok:false,reason:'В графике нет часов — расставлять нечего.'};
+ const min=Math.max(1,dailyMin()||1),max=Math.max(min,dailyMax());
+ const kMin=Math.ceil(total/max),kMax=Math.floor(total/min);
+ if(kMin>kMax)return {ok:false,reason:`Объём ${total} ч нельзя разложить по дням от ${min} до ${max} ч: нужно от ${kMin} до ${kMax} дней, а это невозможно.`};
+ const start=$('scheduleStart')?.value||'',end=$('scheduleEnd')?.value||'';
+ const anyDay=!!$('datesAllowWeekends')?.checked,week=workDaysMode();
+ const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+ const period=[];
+ if(start){
+  const cur=new Date(start+'T00:00:00'),stop=end&&end>=start?new Date(end+'T00:00:00'):null;
+  let guard=0;
+  while(guard++<900){
+   if(stop&&cur>stop)break;
+   const s=iso(cur);
+   if(anyDay||isWorkDayFor(s,week))period.push(s);
+   cur.setDate(cur.getDate()+1);
+  }
+ }
+ let k=-1,combo=null;
+ for(let kk=Math.min(period.length,kMax);kk>=kMin;kk--){
+  const c=findStrictCombo(total,min,max,kk);
+  if(c){k=kk;combo=c;break}
+ }
+ let extended=false;
+ if(!combo){
+  /* В периоде не хватает дней — добираем рабочие дни сразу после него. */
+  const tail=period.length?period[period.length-1]:start;
+  if(!tail)return {ok:false,reason:'Укажите дату начала периода — без неё не из чего выбирать дни.'};
+  const extra=[];let cur=new Date(tail+'T00:00:00'),guard=0;
+  while(extra.length<kMax-period.length&&guard++<900){
+   cur.setDate(cur.getDate()+1);
+   const s=iso(cur);
+   if(anyDay||isWorkDayFor(s,week))extra.push(s);
+  }
+  const all=period.concat(extra);
+  for(let kk=Math.min(all.length,kMax);kk>=kMin;kk--){
+   const c=findStrictCombo(total,min,max,kk);
+   if(c){k=kk;combo=c;extended=kk>period.length;break}
+  }
+ }
+ if(!combo&&!strictDayHours()){
+  /* Строгий режим выключен — ровно 6 или 8 ч не обязательны: берём максимум
+     на каждый день и остаток в последний. */
+  k=kMin;combo={a:kMin,b:0,soft:true};
+ }
+ if(!combo)return {ok:false,reason:`Объём ${total} ч нельзя разложить по ${min}–${max} ч в день ни при каком числе дней. Измените общий объём или лимиты часов в день.`};
+ if(!start)return {ok:false,reason:'Укажите дату начала периода — без неё не из чего выбирать дни.'};
+ let dates=period.slice(0,k);
+ if(dates.length<k){
+  let cur=new Date((dates[dates.length-1]||start)+'T00:00:00'),guard=0;
+  while(dates.length<k&&guard++<900){
+   cur.setDate(cur.getDate()+1);
+   const s=iso(cur);
+   if(anyDay||isWorkDayFor(s,week))dates.push(s);
+  }
+  extended=true;
+ }
+ if(dates.length<k)return {ok:false,reason:`Не удалось подобрать ${k} дней после ${fmtDate(start)}. Расширьте период или измените лимиты часов в день.`};
+ return {ok:true,total,min,max,k,combo,dates,perDay:strictPerDay(combo,k,min,max,total),extended,periodDays:period.length,week,anyDay};
+}
+/* Пересобирает дни и слоты под готовый план: часы идут по датам в прежнем
+   порядке тем, закреплённое за преподавателем Ф.И.О. переезжает вместе
+   со слотом. */
+function relayoutSlots(dates,perDay){
+ const ordered=schedule.slots.slice().sort((a,b)=>a.day-b.day||(a.order||0)-(b.order||0));
+ const newDays=[],newSlots=[];let pos=0;
+ for(let i=0;i<dates.length;i++){
+  newDays.push({date:dates[i],hours:perDay[i]});
+  for(let h=0;h<perDay[i];h++){
+   const slot=ordered[pos++];
+   const moved={day:i,date:dates[i],order:h+1,topic:slot.topic};
+   if(String(slot.teacher||'').trim())moved.teacher=String(slot.teacher).trim();
+   newSlots.push(moved);
+  }
+ }
+ schedule.days=newDays;schedule.slots=newSlots;
+ schedule.year=+(dates[0]||'').slice(0,4)||schedule.year;
+ model.assignments=[];model.approved=false;
+ syncBackupAfterScheduleEdit();persist();
+}
+function datePlanText(plan){
+ const a=plan.combo.a,b=plan.combo.b;
+ const desc=b===0?`${a}×${plan.max} ч`:a===0?`${b}×${plan.min} ч`:`${a}×${plan.max} ч + ${b}×${plan.min} ч`;
+ return `${plan.total} ч по ${plan.k} ${plan.week==='6'?'дням (пн–сб)':'рабочим дням (пн–пт)'}: ${desc}`;
+}
+/* Расставляет даты по параметрам: период из формы, 6–8 ч в день, суббота —
+   по галочке. Вызывается кнопкой и автоматически при импорте файла без дат. */
+function assignDatesFromPeriod(){
+ if(!schedule.slots.length){$('importStatus').innerHTML='<span class="danger">Сначала загрузите график — расставлять даты пока не к чему.</span>';return false}
+ const sat=$('datesAllowSaturday');
+ if(sat){model.workDays=sat.checked?'6':'5';if($('workDays'))$('workDays').value=model.workDays;persist()}
+ const plan=datePlan();
+ if(!plan.ok){$('importStatus').innerHTML='<span class="danger">'+esc(plan.reason)+'</span>';return false}
+ relayoutSlots(plan.dates,plan.perDay);
+ fillMetadata();teachersUI();stats();calendarUI();themeUI();detailUI();studentsUI();
+ const span=`${fmtDate(plan.dates[0])} — ${fmtDate(plan.dates[plan.dates.length-1])}`;
+ $('importStatus').innerHTML=`<span class="ok">Даты расставлены по параметрам: ${esc(datePlanText(plan))}, период ${span}.</span>`+
+  (plan.extended?` <b class="danger">В выбранном периоде ${plan.periodDays} дней — этого не хватило, последние дни вышли за дату окончания. Расширьте период или измените лимиты.</b>`:'')+
+  ' <span class="muted">Распределение преподавателей сброшено — рассчитайте его заново.</span>';
+ return true;
+}
+/* Предложение расставить даты: показывается, когда в файле дат нет или они
+   не попадают в выбранный период. */
+function datePlanNotice(reason){
+ const plan=datePlan();
+ if(!plan.ok)return `<div class="validation-errors"><b>${esc(reason)}</b><p>${esc(plan.reason)}</p><p>Укажите «Дату начала», при необходимости «Дату окончания» и нажмите «Расставить даты по параметрам».</p></div>`;
+ const span=`${fmtDate(plan.dates[0])} — ${fmtDate(plan.dates[plan.dates.length-1])}`;
+ const warn=plan.extended?`<p class="danger">В выбранном периоде ${plan.periodDays} дней — для ${plan.total} ч этого мало, последние дни выйдут за дату окончания.</p>`:'';
+ return `<div class="validation-next"><b>${esc(reason)}</b><p>Можно расставить даты автоматически: ${esc(datePlanText(plan))}, период ${span}. Суббота ${plan.week==='6'?'учебная':'выходной'}${plan.anyDay?' (все календарные дни)':''}.</p>${warn}<div class="toolbar"><button class="primary" onclick="assignDatesFromPeriod()">Расставить даты по параметрам</button></div><p class="muted">Часы в дне: минимум ${plan.min}, максимум ${plan.max}. Поменять можно в разделе «Нагрузка преподавателей», субботу — галочкой «суббота — учебный день».</p></div>`;
 }
 /* Поле «Общий объём (часы)» — источник истины для объёма графика. Файл может
    содержать 80 ч (весь курс), а в этом семестре нужно 72 ч: пользователь
@@ -936,24 +1085,28 @@ function editImportedRows(rows,editCols){
 function applyImportedSchedule(){
  if(!releaseSplitForNewSchedule())return;
  const enteredBefore=+$('scheduleTotal').value;const rows=importedTables[0]||[],di=+$('mapDate').value,ti=+$('mapTopic').value,hi=+$('mapHours').value,si=+$('mapSection').value,mi=+$('mapTeacher').value;
- if(di<0||ti<0){$('importStatus').textContent='Нужно указать столбцы даты и темы. Часы можно взять из отдельного столбца или из пометок вида (4) в ячейке даты.';return}
+ if(ti<0){$('importStatus').textContent='Нужно указать столбец с темой (видом работ). Часы можно взять из отдельного столбца или из пометок вида (4) в ячейке даты.';return}
+ /* Дату можно не указывать вовсе: тогда график импортируется без календаря,
+    и даты расставляются по параметрам из выбранного периода. */
+ const noDates=di<0;
  const daysMap=new Map(),topicMap=new Map(),slots=[],newTopics=[];let currentDate='';
  /* Ф.И.О. из колонки «Руководитель» пишутся прямо в слот: при пересборке дней
     по лимитам слоты переносятся как объекты, поэтому закрепление уцелевает. */
  const addEntry=(date,h,topic,section)=>{
-  if(!date||!Number.isInteger(h)||h<1)return;
-  let dayIndex;if(!daysMap.has(date)){dayIndex=daysMap.size;daysMap.set(date,{date,hours:0})}else dayIndex=[...daysMap.keys()].indexOf(date);
-  daysMap.get(date).hours+=h;
-  const key=section+'|'+topic;let topicIndex;
-  if(!topicMap.has(key)){topicIndex=newTopics.length;topicMap.set(key,topicIndex);newTopics.push({section,title:topic,hours:0})}else topicIndex=topicMap.get(key);
+  if(!Number.isInteger(h)||h<1)return;
+  const key=noDates?'':date;
+  let dayIndex;if(!daysMap.has(key)){dayIndex=daysMap.size;daysMap.set(key,{date:key,hours:0})}else dayIndex=[...daysMap.keys()].indexOf(key);
+  daysMap.get(key).hours+=h;
+  const tkey=section+'|'+topic;let topicIndex;
+  if(!topicMap.has(tkey)){topicIndex=newTopics.length;topicMap.set(tkey,topicIndex);newTopics.push({section,title:topic,hours:0})}else topicIndex=topicMap.get(tkey);
   newTopics[topicIndex].hours+=h;
-  for(let k=0;k<h;k++)slots.push({day:dayIndex,date,order:slots.filter(x=>x.day===dayIndex).length+1,topic:topicIndex,
+  for(let k=0;k<h;k++)slots.push({day:dayIndex,date:key,order:slots.filter(x=>x.day===dayIndex).length+1,topic:topicIndex,
    teacher:String(rowTeacherQueue.length?rowTeacherQueue.shift():(rowTeacherRest||'')).trim()});
 };
  let rowTeacherQueue=[],rowTeacherRest='';
  rows.forEach((r,ri)=>{
   if(ri===0&&r.some(x=>/дат|тема|работ|час|раздел/i.test(String(x))))return;
-  const dateCell=String(r[di]||'').trim();if(dateCell)currentDate=dateCell;
+  const dateCell=noDates?'':String(r[di]||'').trim();if(dateCell)currentDate=dateCell;
   const title=String(r[ti]||'').trim();if(!title||/^(итого|всего|примечание|мдк[\s.]*\d|тема\s*\d|раздел\s*\d)/i.test(title)||/^[\d.,\-–—()]+$/.test(title))return;
   const htxt=hi>=0?String(r[hi]||'').trim():'';
   let rowHours=Number(htxt.replace(',','.'));
@@ -968,31 +1121,47 @@ function applyImportedSchedule(){
    if(pairs.length)pairs.forEach(m=>{const name=String(m[1]||'').trim();for(let k=0;k<(+m[2]||0);k++)rowTeacherQueue.push(name)});
    else rowTeacherRest=rowTeacher;
   }
+  if(noDates){addEntry('',rowHours,title,section);return}
   const dateTokens=[...String(dateCell||currentDate).matchAll(/(\d{1,2}[./-]\d{1,2}[./-]\d{2,4}|\d{1,2}\s+(?:января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря)\s+\d{4})(?:\s*\((\d+)\s*(?:ч|час(?:а|ов)?)?\))?/gi)];
   if(dateTokens.length>1&&dateTokens.every(m=>m[2])){
    dateTokens.forEach(m=>addEntry(dateISO(m[1]),+m[2],title,section));
   }else{
    const date=dateISO(currentDate||dateCell);
-   if(!date)return;
+   if(!date){addEntry('',rowHours,title,section);return}
    let h=rowHours;
    if(!h){const m=String(dateCell).match(/\((\d+)\s*(?:ч|час)?\)/i);h=m?+m[1]:0}
    addEntry(date,h,title,section);
   }
  });
- if(!slots.length){$('importStatus').innerHTML='<span class="danger">Не удалось определить строки с датой, темой и целым количеством часов. Проверьте столбцы или сохраните график в CSV по шаблону.</span>';return}
- const newDays=[...daysMap.values()].sort((a,b)=>a.date.localeCompare(b.date)),index=new Map(newDays.map((d,i)=>[d.date,i]));
+ if(!slots.length){$('importStatus').innerHTML='<span class="danger">Не удалось определить строки с темой и целым количеством часов. Проверьте столбцы или сохраните график в CSV по шаблону.</span>';return}
+ const newDays=[...daysMap.values()].sort((a,b)=>String(a.date).localeCompare(String(b.date))),index=new Map(newDays.map((d,i)=>[d.date,i]));
  slots.forEach(s=>s.day=index.get(s.date));
- schedule={title:$('scheduleTitle').value.trim()||`График практики — ${importedFileName}`,group:$('scheduleGroup').value.trim()||'Группа не указана',year:+(($('scheduleStart').value||newDays[0].date).slice(0,4)),days:newDays,topics:newTopics,slots,source:importedFileName};
+ schedule={title:$('scheduleTitle').value.trim()||`График практики — ${importedFileName}`,group:$('scheduleGroup').value.trim()||'Группа не указана',year:+(($('scheduleStart').value||newDays[0].date||'2026').slice(0,4))||new Date().getFullYear(),days:newDays,topics:newTopics,slots,source:importedFileName};
  model.assignments=[];model.approved=false;
- fillMetadata();
- /* Файлы учебных графиков часто содержат 4/7/9/11 ч в день — система сразу приводит раскладку к 6/8. */
- const fixedAfterImport=autoFixDayHours();
+ /* Дат в файле нет — не оставляем график без календаря, а сразу раскладываем
+    часы по выбранному периоду: 6–8 ч в день, суббота — по галочке. */
+ const datesMissing=!newDays.some(d=>d.date);
+ let placed=null,fixedAfterImport=false;
+ if(datesMissing){
+  placed=datePlan();
+  if(placed.ok){relayoutSlots(placed.dates,placed.perDay);fillMetadata()}
+  else fillMetadata();
+ }else{
+  fillMetadata();
+  /* Файлы учебных графиков часто содержат 4/7/9/11 ч в день — система сразу приводит раскладку к 6/8. */
+  fixedAfterImport=autoFixDayHours();
+ }
  /* Часы, расписанные в файле по Ф.И.О., закрепляем и добавляем преподавателей
     в список: если в графике заполнена первая половина практики, вторая
     останется пустой — её дозаполнит «Рассчитать график преподавателей». */
  const pinned=adoptImportedTeachers();
  persist();$('importMapping').classList.add('hidden');
- $('importStatus').innerHTML=`<span class="ok">График импортирован: ${schedule.days.length} дней, ${schedule.topics.length} тем, ${slots.length} часов.</span>${fixedAfterImport?` <b>Дни автоматически пересобраны строго по ${allowedDayHours().join(' или ')} ч.</b>`:''} ${pinned?`<b>Из файла перенесена расчасовка: ${pinned.hours} ч закреплено за ${pinned.people} преподават.</b> Остальные ${totalHours()-pinned.hours} ч дозаполнит кнопка «Рассчитать график преподавателей».`:'Теперь задайте общую нагрузку и дневной максимум каждого преподавателя.'}`;
+ const dateNote=datesMissing
+  ?(placed&&placed.ok
+    ?`<b>Дат в файле не было — расставлены по параметрам:</b> ${esc(datePlanText(placed))}, ${fmtDate(placed.dates[0])} — ${fmtDate(placed.dates[placed.dates.length-1])}.${placed.extended?' <span class="danger">В выбранном периоде '+placed.periodDays+' дней — последние дни вышли за дату окончания.</span>':''}`
+    :`<div class="validation-errors"><b>Дат в файле нет, и расставить их не удалось.</b><p>${esc(placed?placed.reason:'Не указана дата начала периода.')}</p><p>Укажите «Дату начала» (и при необходимости «Дату окончания») и нажмите «Расставить даты по параметрам».</p><div class="toolbar"><button class="primary" onclick="assignDatesFromPeriod()">Расставить даты по параметрам</button></div></div>`)
+  :'';
+ $('importStatus').innerHTML=`<span class="ok">График импортирован: ${schedule.days.length} дней, ${schedule.topics.length} тем, ${slots.length} часов.</span>${dateNote}${fixedAfterImport?` <b>Дни автоматически пересобраны строго по ${allowedDayHours().join(' или ')} ч.</b>`:''} ${pinned?`<b>Из файла перенесена расчасовка: ${pinned.hours} ч закреплено за ${pinned.people} преподават.</b> Остальные ${totalHours()-pinned.hours} ч дозаполнит кнопка «Рассчитать график преподавателей».`:(datesMissing&&placed&&placed.ok?'Теперь задайте общую нагрузку и дневной максимум каждого преподавателя.':'Теперь задайте общую нагрузку и дневной максимум каждого преподавателя.')}`;
  teachersUI();stats();calendarUI();themeUI();detailUI();
  const entered=enteredBefore;if(entered&&entered!==slots.length)$('importStatus').innerHTML+=`<p class="danger">Внимание: введённый общий объём ${entered} ч не совпадает с извлечёнными ${slots.length} ч. Используется сумма строк графика.</p>`;
 }

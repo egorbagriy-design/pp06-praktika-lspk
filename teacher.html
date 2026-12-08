@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Универсальный конфигуратор производственной практики</title>
-<link rel="stylesheet" href="style.css?v=20261202g">
+<link rel="stylesheet" href="style.css?v=20261202h">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 </head>
@@ -43,10 +43,12 @@
   <div class="row">
     <button class="alt" onclick="applyManualDates()">Применить даты вручную</button>
     <button class="alt" onclick="rebuildDaysByLimits()">Пересобрать часы по лимитам</button>
+    <button class="alt" onclick="assignDatesFromPeriod()">Расставить даты по параметрам</button>
     <label class="pill"><input id="datesAllowWeekends" type="checkbox"> переносить по всем календарным дням (иначе — только рабочие)</label>
+    <label class="pill"><input id="datesAllowSaturday" type="checkbox" onchange="toggleSaturday(this.checked)"> суббота — учебный день</label>
     <button class="alt" onclick="applyScheduleTotal()">Скорректировать часы по строкам</button>
   </div>
-  <p class="muted">«Применить даты вручную» переносит график на выбранный период (количество дней сохраняется). «Пересобрать часы по лимитам» — автоматически перераспределяет общий объём графика по рабочим дням так, чтобы в каждом дне было строго минимум или максимум часов (по умолчанию 6 или 8 ч), а сумма осталась прежней; порядок тем сохраняется. «Скорректировать часы» открывает редактор извлечённых строк. Дни с 7/9/11 ч система пересобирает сама при импорте и перед расчётом.</p>
+  <p class="muted">«Применить даты вручную» переносит график на выбранный период (количество дней сохраняется). «Пересобрать часы по лимитам» — автоматически перераспределяет общий объём графика по рабочим дням так, чтобы в каждом дне было строго минимум или максимум часов (по умолчанию 6 или 8 ч), а сумма осталась прежней; порядок тем сохраняется. «Расставить даты по параметрам» — раскладывает часы по датам выбранного периода, по 6–8 ч в день, суббота — по галочке. «Скорректировать часы» открывает редактор извлечённых строк. Дни с 7/9/11 ч система пересобирает сама при импорте и перед расчётом.</p>
   <div id="importStatus" class="muted"></div>
   <div id="importMapping" class="hidden">
     <h3>Проверка распознанной таблицы</h3>
@@ -239,8 +241,8 @@
 </section>
 </div>
 
-<script src="pp-data.js?v=20261202g"></script>
-<script src="teacher-auth.js?v=20261202g"></script>
-<script src="teacher.js?v=20261202g"></script>
-<script src="github-publish.js?v=20261202g"></script>
+<script src="pp-data.js?v=20261202h"></script>
+<script src="teacher-auth.js?v=20261202h"></script>
+<script src="teacher.js?v=20261202h"></script>
+<script src="github-publish.js?v=20261202h"></script>
 </body></html>
