@@ -513,20 +513,120 @@ function datePlan(){
    порядке тем, закреплённое за преподавателем Ф.И.О. переезжает вместе
    со слотом. */
 function relayoutSlots(dates,perDay){
- const ordered=schedule.slots.slice().sort((a,b)=>a.day-b.day||(a.order||0)-(b.order||0));
- const newDays=[],newSlots=[];let pos=0;
+ const oldAssign=model.assignments||[];
+ const ordered=schedule.slots.map((s,i)=>({s,i,assign:String(oldAssign[i]||'').trim()}))
+  .sort((a,b)=>a.s.day-b.s.day||(a.s.order||0)-(b.s.order||0));
+ const newDays=[],newSlots=[],newAssign=[];let pos=0;
  for(let i=0;i<dates.length;i++){
   newDays.push({date:dates[i],hours:perDay[i]});
   for(let h=0;h<perDay[i];h++){
-   const slot=ordered[pos++];
-   const moved={day:i,date:dates[i],order:h+1,topic:slot.topic};
-   if(String(slot.teacher||'').trim())moved.teacher=String(slot.teacher).trim();
+   const item=ordered[pos++];
+   const moved={day:i,date:dates[i],order:h+1,topic:item.s.topic};
+   const teacher=String(item.s.teacher||'').trim();
+   if(teacher)moved.teacher=teacher;
    newSlots.push(moved);
+   /* Назначения переносятся вместе со слотами: расстановка дат не должна
+      стирать уже расставленные фамилии. */
+   newAssign.push(item.assign||teacher||'');
   }
  }
  schedule.days=newDays;schedule.slots=newSlots;
  schedule.year=+(dates[0]||'').slice(0,4)||schedule.year;
- model.assignments=[];model.approved=false;
+ model.assignments=newAssign;model.approved=false;
+ syncBackupAfterScheduleEdit();persist();
+}
+/* Дни без даты — те, что остались пустыми после импорта темплана или после
+   переноса части графика. Даты им расставляются отдельно, не трогая уже
+   датированные дни и стоящие в них фамилии. */
+function undatedDayIndexes(){
+ return schedule.days.map((d,i)=>String(d.date||'').trim()?-1:i).filter(i=>i>=0);
+}
+/* План дат для дней без даты: свободные даты периода (занятые пропускаем),
+   по 6–8 ч в день. Возвращает null, если пустых дней нет. */
+function datePlanGaps(){
+ const empty=undatedDayIndexes();
+ if(!empty.length)return null;
+ const total=empty.reduce((n,di)=>n+schedule.slots.filter(s=>s.day===di).length,0);
+ if(!total)return null;
+ const min=Math.max(1,dailyMin()||1),max=Math.max(min,dailyMax());
+ const start=$('scheduleStart')?.value||'',end=$('scheduleEnd')?.value||'';
+ if(!start)return {ok:false,reason:'Укажите дату начала периода — без неё не из чего выбирать дни.'};
+ const anyDay=!!$('datesAllowWeekends')?.checked,week=workDaysMode();
+ const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+ const busy=new Set(schedule.days.map(d=>String(d.date||'').trim()).filter(Boolean));
+ const free=[];
+ const cur=new Date(start+'T00:00:00'),stop=end&&end>=start?new Date(end+'T00:00:00'):null;
+ let guard=0;
+ while(guard++<1200){
+  if(stop&&cur>stop)break;
+  const s=iso(cur);
+  if(!busy.has(s)&&(anyDay||isWorkDayFor(s,week)))free.push(s);
+  cur.setDate(cur.getDate()+1);
+ }
+ if(!free.length)return {ok:false,reason:'В выбранном периоде не осталось свободных дней — все даты уже заняты графиком. Расширьте период.'};
+ /* Часы пустых дней раскладываем по свободным датам: сначала пробуем ровно
+    минимум/максимум, иначе — максимум с остатком в последний день.
+    Идём от меньшего числа дней: вторая половина практики должна идти плотно
+    сразу за уже датированной, а не растягиваться на лишние недели. */
+ const kMin=Math.ceil(total/max),kMax=Math.floor(total/min);
+ let k=-1,combo=null;
+ for(let kk=kMin;kk<=Math.min(free.length,kMax);kk++){
+  const c=findStrictCombo(total,min,max,kk);
+  if(c){k=kk;combo=c;break}
+ }
+ if(!combo&&!strictDayHours()){
+  k=Math.max(1,Math.min(free.length,kMin));
+  combo={a:k,b:0,soft:true};
+ }
+ if(!combo)return {ok:false,reason:`Часы пустых дней (${total} ч) нельзя разложить по ${min}–${max} ч в день в оставшихся ${free.length} свободных днях. Расширьте период или измените лимиты.`};
+ const dates=free.slice(0,k);
+ const perDay=strictPerDay(combo,k,min,max,total);
+ return {ok:true,gaps:true,total,min,max,k,combo,dates,perDay,empty,free:free.length,week,anyDay};
+}
+/* Применяет план к пустым дням: датированные дни остаются как есть, пустые
+   получают даты, после чего дни сортируются по дате. */
+function applyGapDates(plan){
+ const oldAssign=model.assignments||[];
+ const items=schedule.slots.map((s,i)=>({s,i,assign:String(oldAssign[i]||'').trim()}));
+ const emptySet=new Set(plan.empty);
+ const groups=new Map();
+ items.forEach(it=>{
+  const date=emptySet.has(it.s.day)?null:String((schedule.days[it.s.day]||{}).date||'').trim();
+  if(!date)return;
+  if(!groups.has(date))groups.set(date,[]);
+  groups.get(date).push(it);
+ });
+ const queue=items.filter(it=>emptySet.has(it.s.day))
+  .sort((a,b)=>a.s.day-b.s.day||(a.s.order||0)-(b.s.order||0));
+ let pos=0;
+ plan.dates.forEach((date,i)=>{
+  const take=plan.perDay[i];
+  const part=queue.slice(pos,pos+take);pos+=take;
+  if(!groups.has(date))groups.set(date,[]);
+  groups.get(date).push(...part);
+ });
+ /* Слоты дней, которых не было в плане и которые не были датированы (остаток
+    из-за нехватки свободных дат), сохраняем в последний день — терять часы нельзя. */
+ if(pos<queue.length){
+  const last=plan.dates[plan.dates.length-1];
+  if(last&&groups.has(last))groups.get(last).push(...queue.slice(pos));
+ }
+ const dates=[...groups.keys()].sort((a,b)=>a.localeCompare(b));
+ const newDays=[],newSlots=[],newAssign=[];
+ dates.forEach((date,di)=>{
+  const list=groups.get(date);
+  newDays.push({date,hours:list.length});
+  list.forEach((it,h)=>{
+   const moved={day:di,date,order:h+1,topic:it.s.topic};
+   const teacher=String(it.s.teacher||'').trim();
+   if(teacher)moved.teacher=teacher;
+   newSlots.push(moved);
+   newAssign.push(it.assign||teacher||'');
+  });
+ });
+ schedule.days=newDays;schedule.slots=newSlots;
+ schedule.year=+(dates[0]||'').slice(0,4)||schedule.year;
+ model.assignments=newAssign;model.approved=false;
  syncBackupAfterScheduleEdit();persist();
 }
 function datePlanText(plan){
@@ -585,6 +685,19 @@ function assignDatesFromPeriod(){
     плана, а поля периода не трогаем — applyLoadTarget(true) их не переписывает. */
  const trimmed=applyLoadTarget(true);
  if(trimmed)fitTeacherLoad();
+ /* Если в графике есть дни без даты — заполняем только их, не трогая уже
+    датированные дни и стоящие в них фамилии. Полная пересборка нужна только
+    когда даты есть у всех дней (пользователь сознательно меняет календарь). */
+ const gaps=datePlanGaps();
+ if(gaps&&gaps.ok){
+  applyGapDates(gaps);
+  fillMetadata();teachersUI();stats();calendarUI();themeUI();detailUI();studentsUI();
+  const span=`${fmtDate(gaps.dates[0])} — ${fmtDate(gaps.dates[gaps.dates.length-1])}`;
+  $('importStatus').innerHTML=`<span class="ok">Даты расставлены в пустые дни: ${esc(datePlanText(gaps))}, период ${span}. Уже датированные дни и фамилии не изменились.</span>`+
+   (trimmed?` <b>Объём приведён к введённым ${gaps.total+totalHours()-gaps.total} ч.</b>`:'');
+  return true;
+ }
+ if(gaps&&!gaps.ok){$('importStatus').innerHTML='<span class="danger">'+esc(gaps.reason)+'</span>';return false}
  const plan=datePlan();
  if(!plan.ok){$('importStatus').innerHTML='<span class="danger">'+esc(plan.reason)+'</span>';return false}
  relayoutSlots(plan.dates,plan.perDay);
@@ -593,7 +706,7 @@ function assignDatesFromPeriod(){
  $('importStatus').innerHTML=`<span class="ok">Даты расставлены по параметрам: ${esc(datePlanText(plan))}, период ${span}.</span>`+
   (trimmed?` <b>Объём приведён к введённым ${plan.total} ч.</b>`:'')+
   (plan.extended?` <b class="danger">В выбранном периоде ${plan.periodDays} дней — этого не хватило, последние дни вышли за дату окончания. Расширьте период или измените лимиты.</b>`:'')+
-  ' <span class="muted">Распределение преподавателей сброшено — рассчитайте его заново.</span>';
+  ' <span class="muted">Порядок тем и фамилии сохранены.</span>';
  return true;
 }
 /* Предложение расставить даты: показывается, когда в файле дат нет или они
