@@ -1113,9 +1113,12 @@ function manual(i,name){
  if(dayWithout>=effectiveCap(person)){$('notice').innerHTML='<span class="danger">Нельзя назначить: '+esc(name)+' уже достиг(ла) дневного лимита '+effectiveCap(person)+' ч на '+fmtDate(schedule.days[day].date)+'.</span>';detailUI();return}
  model.assignments[i]=name;model.approved=false;persist();stats();calendarUI();themeUI();detailUI();$('notice').textContent='Назначение изменено. Общий и дневной лимиты проверены.';
 }
-function buildConfig(approved){return {type:'PP06_CONFIG',version:1,approved,issuedAt:new Date().toISOString(),group:schedule.group,year:schedule.year,title:schedule.title,source:schedule.source,days:schedule.days,topics:schedule.topics,slots:schedule.slots,teachers:model.teachers,assignments:model.assignments,examOwner:model.assignments.at(-1)||null,totalHours:totalHours(),grading:'2–5',note:schedule.title}}
+function buildConfig(approved){return {type:'PP06_CONFIG',version:1,approved,issuedAt:new Date().toISOString(),group:schedule.group,year:schedule.year,title:schedule.title,practiceKind:practiceKindCode(),source:schedule.source,days:schedule.days,topics:schedule.topics,slots:schedule.slots,teachers:model.teachers,assignments:model.assignments,examOwner:model.assignments.at(-1)||null,totalHours:totalHours(),grading:'2–5',note:schedule.title}}
 function download(name,contents,mime='application/json;charset=utf-8'){const blob=new Blob([contents],{type:mime}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
-function exportConfig(approved){const c=check();if(approved&&!c.complete){$('notice').textContent='Нельзя утвердить: '+c.errors.join(' ');return}model.approved=!!approved;persist();stats();studentsUI();download(approved?'UTVERZHDENNYI_GRAFIK_PRAKTIKI.json':'CHERNOVIK_GRAFIKA_PRAKTIKI.json',JSON.stringify(buildConfig(approved),null,2));$('notice').textContent=approved?'Утверждённый график скачан. Студент импортирует его в свой кабинет.':'Черновик скачан.';if(approved){publishCurrentPractice(false)}}
+/* Выгрузка JSON не сбрасывает утверждение и не требует повторного утверждения:
+   если график уже утверждён, файл уходит утверждённым, а проверка полноты нужна
+   только при самом утверждении. */
+function exportConfig(approved){if(approved){const c=check();if(!c.complete){$('notice').textContent='Нельзя утвердить: '+c.errors.join(' ');return}model.approved=true;persist();stats();studentsUI()}download(model.approved?'UTVERZHDENNYI_GRAFIK_PRAKTIKI.json':'CHERNOVIK_GRAFIKA_PRAKTIKI.json',JSON.stringify(buildConfig(model.approved),null,2));$('notice').textContent=model.approved?'Утверждённый график скачан. Студент импортирует его в свой кабинет.':'Файл скачан как черновик. Студент может загрузить его без утверждения: часы и темы в нём корректные.';if(approved){publishCurrentPractice(false)}}
 
 /* ---------- Публикация практик для студенческой версии ---------- */
 const PUB_KEY='pp06_publish_library_v1';
@@ -1152,7 +1155,7 @@ function publishUI(){
  box.innerHTML='<table><thead><tr><th>Название практики</th><th>Группа</th><th>Год</th><th>Часов</th><th>Статус</th><th>Действия</th></tr></thead><tbody>'+arr.map((c,i)=>`<tr><td>${esc(c.title||'')}</td><td>${esc(c.group||'')}</td><td>${esc(c.year||'')}</td><td>${c.totalHours||0}</td><td>${c.approved?'<span class="ok">утверждена</span>':'<span class="danger">черновик</span>'}</td><td><button class="alt" onclick="publishDownloadOne(${i})">Скачать JSON</button><button class="alt" onclick="publishRemove(${i})">Убрать</button></td></tr>`).join('')+'</tbody></table>';
 }
 
-async function importConfig(file){if(!file)return;try{if(!releaseSplitForNewSchedule())return;const obj=JSON.parse(await file.text());if(obj.type!=='PP06_CONFIG'||obj.version!==1||!Array.isArray(obj.slots)||!Array.isArray(obj.days)||!Array.isArray(obj.topics))throw Error('Неверный формат конфигурации');schedule={title:obj.title||BASE.title,group:obj.group||BASE.group,year:obj.year||BASE.year,days:obj.days,topics:obj.topics,slots:obj.slots,source:obj.source||'Импортированный JSON'};model={...model,teachers:(obj.teachers||model.teachers).map(t=>({...t,maxPerDay:Number(t.maxPerDay)||6})),assignments:obj.assignments||[],approved:!!obj.approved};assignmentRepairNotice='';persist();initUI();$('notice').textContent='Конфигурация загружена.'}catch(e){alert('Ошибка импорта: '+e.message)}}
+async function importConfig(file){if(!file)return;try{if(!releaseSplitForNewSchedule())return;const obj=JSON.parse(await file.text());if(obj.type!=='PP06_CONFIG'||obj.version!==1||!Array.isArray(obj.slots)||!Array.isArray(obj.days)||!Array.isArray(obj.topics))throw Error('Неверный формат конфигурации');schedule={title:obj.title||BASE.title,group:obj.group||BASE.group,year:obj.year||BASE.year,practiceKind:obj.practiceKind==='stud'?'stud':obj.practiceKind==='production'?'production':(/учебн/i.test(String(obj.title||''))?'stud':'production'),days:obj.days,topics:obj.topics,slots:obj.slots,source:obj.source||'Импортированный JSON'};model={...model,teachers:(obj.teachers||model.teachers).map(t=>({...t,maxPerDay:Number(t.maxPerDay)||6})),assignments:obj.assignments||[],approved:!!obj.approved};assignmentRepairNotice='';persist();initUI();$('notice').textContent='Конфигурация загружена.'}catch(e){alert('Ошибка импорта: '+e.message)}}
 
 /* ---------- Импорт исходных графиков ---------- */
 function csvRows(text,delimiter){
@@ -1470,7 +1473,7 @@ function restoreDefaultSchedule(){if(!releaseSplitForNewSchedule())return;schedu
    темы и часы берутся из файла как есть, поэтому повторный импорт не может
    «поплыть» из-за парсинга DOCX. */
 function scheduleJsonPayload(){
- return {type:'PP06_SCHEDULE',version:1,exportedAt:new Date().toISOString(),title:schedule.title,group:schedule.group,year:schedule.year,source:schedule.source,
+ return {type:'PP06_SCHEDULE',version:1,exportedAt:new Date().toISOString(),title:schedule.title,group:schedule.group,year:schedule.year,source:schedule.source,practiceKind:practiceKindCode(),
   days:schedule.days,topics:schedule.topics,slots:schedule.slots,teachers:model.teachers,assignments:model.assignments,approved:!!model.approved,totalHours:totalHours()};
 }
 function exportScheduleJson(){
@@ -1496,7 +1499,7 @@ function normalizeScheduleJson(obj){
  const teachers=(Array.isArray(obj.teachers)&&obj.teachers.length?obj.teachers:model.teachers).map(t=>({...t,maxPerDay:Number(t.maxPerDay)||6}));
  const assignments=Array.isArray(obj.assignments)?obj.assignments.slice(0,slots.length).map(n=>String(n??'')):[];
  while(assignments.length<slots.length)assignments.push('');
- return {schedule:{title:String(obj.title||'График практики'),group:String(obj.group||'Группа не указана'),year:+obj.year||new Date().getFullYear(),days,topics,slots,source:String(obj.source||'Загруженный JSON-график')},teachers,assignments,approved:!!obj.approved};
+ return {schedule:{title:String(obj.title||'График практики'),group:String(obj.group||'Группа не указана'),year:+obj.year||new Date().getFullYear(),practiceKind:obj.practiceKind==='stud'?'stud':obj.practiceKind==='production'?'production':(/учебн/i.test(String(obj.title||''))?'stud':'production'),days,topics,slots,source:String(obj.source||'Загруженный JSON-график')},teachers,assignments,approved:!!obj.approved};
 }
 async function importScheduleJson(file){
  if(!file)return;
@@ -1963,6 +1966,9 @@ function summaryUI(){
 }
 function sheetHeader(){return `<h2>УЧЁТ ПРОХОЖДЕНИЯ ${practiceKindWord().toUpperCase()} ПРАКТИКИ</h2><p>${esc(schedule.title)} · ${esc(schedule.group)} · ${datesLabel()} · ${totalHours()} часов</p>`}
 function practiceKindWord(){return /учебн/i.test(schedule.title||'')?'учебной':'производственной'}
+/* Код вида практики для файлов: студентский кабинет по нему подбирает комплект
+   документов, поэтому поле надёжнее, чем разбор названия. */
+function practiceKindCode(){if(schedule.practiceKind==='stud'||schedule.practiceKind==='production')return schedule.practiceKind;return /учебн/i.test(schedule.title||'')?'stud':'production'}
 function signatureLine(){
  /* Каждый преподаватель — отдельной строкой: запятые в перечне подписей недопустимы. */
  const names=teacherList().map(t=>'<p>Подпись преподавателя: ___________________ / '+esc(t.name)+' /</p>').join('');

@@ -4,8 +4,11 @@ let st={fio:'',group:'И3А',practiceType:'production',org:'',orgShortName:'',or
 try{st={...st,...JSON.parse(localStorage.getItem(KEY))}}catch(e){}st.reports=st.reports||{};st.savedDays=st.savedDays||{};try{plan=JSON.parse(localStorage.getItem(PKEY))}catch(e){}
 const $=id=>document.getElementById(id),esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;'),date=s=>s.split('-').reverse().join('.');
 /* Вид практики: 'production' (производственная) или 'stud' (учебная).
-   От него зависят заголовки документов и их набор (см. student-v3.js). */
-function practiceType(){return st.practiceType==='stud'?'stud':'production';}
+   От него зависят заголовки документов и их набор (см. student-v3.js).
+   Выбранный график задаёт вид практики сам: если загружена учебная практика,
+   комплект документов должен быть учебным независимо от прежнего переключателя. */
+function schedulePracticeType(){const src=String(PP06_DATA.practiceKind||'')+' '+String(activeSchedule().title||'');if(/учебн|stud/i.test(src))return 'stud';if(/производствен|production/i.test(src))return 'production';return '';}
+function practiceType(){const fromSchedule=schedulePracticeType();if(PP06_DATA.customSchedule&&fromSchedule)return fromSchedule;return st.practiceType==='stud'?'stud':'production';}
 function practiceKind(){return practiceType()==='stud'?'учебная':'производственная';}
 function practiceKindDative(){return practiceType()==='stud'?'учебной':'производственной';}
 function practiceSpecialty(){return String(PP06_DATA.specialty||'').trim()||'09.02.07 Информационные системы и программирование';}
@@ -31,7 +34,16 @@ function saveStudent(){['fio','group','practiceType','specialty','org','orgShort
 function profileFio(){return String(st.fio??'').trim()||'________________';}
 function profileGroup(){return String(st.group??'').trim()||'И3А';}
 function profileIdentity(){return {fio:profileFio(),group:profileGroup()};}
-function init(){st.day=Math.max(0,Math.min(st.day,activeSchedule().days.length-1));['fio','group','org','orgShortName','orgLegalAddress','orgActualAddress','orgActivity','orgHead','orgSupervisor','collegeSupervisor','orgSupervisorPosition','orgPhone','orgEmail','orgWebsite','orgDescription','project'].forEach(k=>{const el=$(k);if(el)el.value=st[k]||''});$('planStatus').innerHTML=!plan?'<span class="muted">Фамилии преподавателей ещё не утверждены. Учебная часть работает независимо от них.</span>':plan.approved?'<span class="ok">Утверждённый график загружен. Ответственные преподаватели доступны в документах.</span>':'<span class="danger">Загружен черновик графика: распределение преподавателей может измениться. Уточните утверждённый вариант у руководителя.</span>';renderDays();}
+/* Вид практики по активному графику важнее ручного переключателя: учебный график
+   не должен оформляться пакетами производственной практики. */
+function syncPracticeTypeFromSchedule(){const auto=schedulePracticeType();if(!PP06_DATA.customSchedule||!auto||st.practiceType===auto)return '';st.practiceType=auto;localStorage.setItem(KEY,JSON.stringify(st));return auto;}
+function planStatusHtml(){
+ const kind=' Вид практики по графику: '+practiceKind()+'.';
+ if(!plan)return '<span class="muted">Используется встроенный график. Фамилии преподавателей ещё не утверждены. Учебная часть работает независимо от них.</span>';
+ if(plan.approved)return '<span class="ok">Утверждённый график загружен. Ответственные преподаватели доступны в документах.</span>'+kind;
+ return '<span class="muted">Загружен черновик графика: он принят без утверждения, часы и темы работают. Распределение преподавателей может измениться.</span>'+kind;
+}
+function init(){st.day=Math.max(0,Math.min(st.day,activeSchedule().days.length-1));['fio','group','org','orgShortName','orgLegalAddress','orgActualAddress','orgActivity','orgHead','orgSupervisor','collegeSupervisor','orgSupervisorPosition','orgPhone','orgEmail','orgWebsite','orgDescription','project'].forEach(k=>{const el=$(k);if(el)el.value=st[k]||''});syncPracticeTypeFromSchedule();$('planStatus').innerHTML=planStatusHtml();renderDays();}
 function activeSchedule(){return plan&&Array.isArray(plan.days)&&plan.days.length&&Array.isArray(plan.topics)&&Array.isArray(plan.slots)&&plan.slots.length?plan:D;}
 function slots(){return activeSchedule().slots}
 function owners(){return Array.isArray(plan?.assignments)&&plan.assignments.length===slots().length&&plan.assignments.every(n=>String(n||'').trim())?plan.assignments:null}

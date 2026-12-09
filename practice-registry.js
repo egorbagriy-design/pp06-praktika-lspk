@@ -114,8 +114,12 @@ function regDeactivate() {
 }
 
 /* ---------- импорт JSON вручную ---------- */
+/* Принимаем и утверждённую конфигурацию (PP06_CONFIG), и рабочий график
+   (PP06_SCHEDULE), выгруженный преподавателем без утверждения: темы, часы и даты
+   в них одинаковые, поэтому студенту не нужно ждать «утверждённый» вариант. */
 function regValidate(obj) {
-  if (!obj || obj.type !== 'PP06_CONFIG') throw new Error('Это не конфигурация практики (ожидается PP06_CONFIG).');
+  if (!obj || !['PP06_CONFIG', 'PP06_SCHEDULE'].includes(obj.type))
+    throw new Error('Это не график практики (ожидается PP06_CONFIG или PP06_SCHEDULE).');
   if (!Array.isArray(obj.days) || !obj.days.length) throw new Error('В конфигурации отсутствуют дни практики.');
   if (!Array.isArray(obj.topics) || !obj.topics.length) throw new Error('В конфигурации отсутствуют темы.');
   if (!Array.isArray(obj.slots) || !obj.slots.length) throw new Error('В конфигурации отсутствуют часовые слоты.');

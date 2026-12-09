@@ -68,8 +68,9 @@ const PRACTICE_CONFIG = {
   }
 };
 function getPracticeConfig(){
-  const t = st.practiceType==='stud' ? 'stud' : 'production';
-  return PRACTICE_CONFIG[t];
+  /* Набор документов берётся из practiceType(): загруженный график задаёт вид
+     практики сам, ручное значение st.practiceType тогда игнорируется. */
+  return PRACTICE_CONFIG[practiceType()];
 }
 function getProjectObject(){let p=PROJECTS.find(x=>x.name===st.project);return p?.obj||(st.project?'проект «'+st.project+'»':'выбранную информационную систему')}
 function projectGoal(){return 'Получить практический опыт внедрения, сопровождения, проверки надёжности и документирования ' + getProjectObject() + ' в условиях производственной практики.'}
@@ -225,6 +226,12 @@ function renderDocButtons(){
  const isStud=practiceType()==='stud';
  if(bp){bp.className=isStud?'alt':'';bp.disabled=isStud;}
  if(bs){bs.className=isStud?'':'alt';bs.disabled=!isStud;}
+ /* Когда вид практики задан загруженным графиком, ручной выбор блокируется,
+    иначе учебный график можно случайно оформить пакетами производственной. */
+ const forced=PP06_DATA.customSchedule&&schedulePracticeType();
+ if(forced){if(bp)bp.disabled=true;if(bs)bs.disabled=true;}
+ const note=$('practiceTypeNote');
+ if(note){note.hidden=!forced;note.textContent=forced?'Вид практики определён загруженным графиком («'+practiceKind()+' практика»), комплект документов подобран автоматически.':'';}
 }
 function previewDocument(type){showPreview([type]);}
 function previewAll(){showPreview(getDocList().map(p=>p[0]));}
