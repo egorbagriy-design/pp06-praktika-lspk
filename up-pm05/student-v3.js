@@ -1,0 +1,33 @@
+"use strict";
+/* v3: сквозной проект, цели и задачи, универсальный предпросмотр документов.
+   Данные хранятся в прежнем ключе uppm05_student_v1 для совместимости с v2. */
+const PROJECTS = [{"name": "Система учета посещаемости студентов", "obj": "журнал посещаемости и статистику"}, {"name": "Личный дневник", "obj": "веб-дневник личных записей"}, {"name": "Приложение для составления списка покупок", "obj": "список покупок с группировкой"}, {"name": "Калькулятор простых процентов", "obj": "веб-калькулятор процентов"}, {"name": "Игра «Крестики-нолики»", "obj": "браузерную игру с проверкой победителя"}, {"name": "Система управления задачами", "obj": "сервис задач и приоритетов"}, {"name": "Онлайн-галерея изображений", "obj": "галерею с загрузкой и каталогом"}, {"name": "Чат для общения пользователей", "obj": "текстовый чат пользователей"}, {"name": "Рецепты блюд", "obj": "каталог рецептов и ингредиентов"}, {"name": "Система учета домашних животных", "obj": "учёт карточек домашних животных"}, {"name": "Мини-платформа для опросов", "obj": "сервис создания опросов"}, {"name": "Календарь событий", "obj": "календарь и напоминания"}, {"name": "Погодное приложение", "obj": "веб-приложение с погодным API"}, {"name": "Система заметок", "obj": "приложение заметок"}, {"name": "Общая библиотека книг", "obj": "каталог книг и поиск"}, {"name": "Платформа для обмена файлами", "obj": "обмен файлами между пользователями"}, {"name": "Приложение для учета времени", "obj": "учёт затрат времени"}, {"name": "Платформа для отзывов о ресторанах", "obj": "каталог отзывов и оценок"}, {"name": "Генератор случайных паролей", "obj": "генератор паролей с параметрами"}, {"name": "Система учета расходов", "obj": "учёт расходов и сводные отчёты"}, {"name": "Книга рецептов", "obj": "личную книгу рецептов"}, {"name": "Виртуальная доска объявлений", "obj": "сервис объявлений"}, {"name": "Система напоминаний о днях рождения", "obj": "календарь дней рождения"}, {"name": "Платформа для совместного изучения", "obj": "сервис учебных групп"}, {"name": "Статистика использования экрана", "obj": "панель статистики экранного времени"}];
+const PROJECT_OTHER='__own__';
+const PP06_printExisting=window.printDoc;
+const PP06_oldInit=window.init;
+const PP06_oldSaveStudent=window.saveStudent;
+const PP06_oldImportStudent=window.importStudent;
+let activePreview=[];
+function getProjectObject(){let p=PROJECTS.find(x=>x.name===st.project);return p?.obj||(st.project?'проект «'+st.project+'»':'выбранную информационную систему')}
+function projectGoal(){return 'Получить практический опыт анализа, проектирования, программирования, тестирования и документирования ' + getProjectObject() + ' в условиях учебной практики.'}
+function dayGoal(i){const tasks=dayTasks(i);let titles=tasks.map(t=>D.topics[t.id].title);return (titles.length===1?titles[0]:'Выполнить этапы: '+titles.join('; '))+' применительно к проекту «'+(st.project||'тема не выбрана')+'».'}
+function dayObjectives(i){const tasks=dayTasks(i);let a=[];for(const t of tasks){const guide=GUIDES[t.id];a.push(guide[0]);a.push('Оформить результат: '+guide[1]);}a.push('Зафиксировать выполненные действия, созданные материалы и подтверждения в дневнике практики.');return [...new Set(a)]}
+function fillProjectSelector(){const sel=$('projectSelect');if(!sel)return;let chosen=PROJECTS.find(p=>p.name===st.project);sel.innerHTML='<option value="">— Выберите тему проекта —</option>'+PROJECTS.map((p,i)=>`<option value="${i}">${esc(p.name)}</option>`).join('')+`<option value="${PROJECT_OTHER}">Другая тема — введу свою</option>`;sel.value=chosen?String(PROJECTS.indexOf(chosen)):(st.project?PROJECT_OTHER:'');$('ownProjectWrap').classList.toggle('hidden',sel.value!==PROJECT_OTHER);$('project').value=st.project||'';$('projectHint').textContent=sel.value===PROJECT_OTHER?'Введите и сохраните свою тему. Она попадёт в цели, задания и документы.':sel.value===''?'Сначала выберите тему: цели и задачи затем сформируются автоматически.':'Проект выбран. Цели и задачи по каждому дню сформированы автоматически.'}
+function changeProjectSelection(){let v=$('projectSelect').value;st.project=v===PROJECT_OTHER?'':v===''?'':PROJECTS[Number(v)].name;$('project').value=st.project;saveStudent();fillProjectSelector();renderDays();}
+window.init=function(){PP06_oldInit();fillProjectSelector()};
+window.importStudent=async function(f){if(!f)return;await PP06_oldImportStudent(f);fillProjectSelector()};
+function uppm05CompactPrintHTML(html,type){
+ if(!['timesheet','themes'].includes(type))return html;
+ let cls='uppm05-onepage '+(type==='themes'?'uppm05-themes':type==='timesheet'?'uppm05-timesheet':'uppm05-diary');
+ return html.replace(/class="box paper"/g,'class="box paper '+cls+'"');
+}
+function replacePrintWithCapture(type){saveStudent();const current=window.print,area=$('printArea');try{window.print=()=>{};PP06_printExisting(type);return uppm05CompactPrintHTML(area.innerHTML,type)}finally{window.print=current;area.classList.add('hidden');document.querySelectorAll('main>.box').forEach(x=>{if(x.id!=='previewPanel')x.classList.remove('hidden')})}}
+const PRINT_TYPES=[['cover','Титульный лист'],['diary','Дневник и учёт прохождения'],['themes','Тематический план'],['timesheet','Табель учёта часов'],['assessment','Ведомость выполнения'],['attestation','Аттестационный лист'],['info','Информационная карта'],['certificate','Справка о практике'],['daily','Ежедневные отчёты (10 дней)'],['final','Итоговый отчёт']];
+function previewDocument(type){showPreview([type]);}
+function previewAll(){showPreview(PRINT_TYPES.map(p=>p[0]));}
+function showPreview(types){activePreview=types.slice();const titles=Object.fromEntries(PRINT_TYPES);let h=types.map((type,i)=>`<div class="doc-preview-header"><b>${i+1}. ${esc(titles[type])}</b></div>`+replacePrintWithCapture(type)).join('');$('previewContent').innerHTML=h;$('previewCaption').textContent=types.length===1?titles[types[0]]:'Все 10 видов форм, включая 10 ежедневных отчётов. Пустые поля остаются для заверения организацией.';$('previewPanel').classList.remove('hidden');$('previewPanel').scrollIntoView({behavior:'smooth',block:'start'});}
+function closePreview(){$('previewPanel').classList.add('hidden');}
+function printPreview(){if(!activePreview.length)return;$('printArea').innerHTML=$('previewContent').innerHTML;$('printArea').classList.remove('hidden');document.body.classList.add('printing-uppm05');try{window.print()}finally{document.body.classList.remove('printing-uppm05');$('printArea').classList.add('hidden')}}
+/* Все прежние кнопки «Печать» теперь показывают предварительный просмотр. */
+window.printDoc=previewDocument;
+init();

@@ -1,0 +1,196 @@
+
+:root{font-family:Inter,Segoe UI,Arial,sans-serif;color:#162641;background:#f4f7fc}*{box-sizing:border-box}body{margin:0}header{background:#18385f;color:#fff;padding:24px max(24px,calc((100% - 1190px)/2))}header h1{margin:0;font-size:26px}header p{color:#d1e1f4;margin:7px 0 0}main{max-width:1190px;margin:22px auto;padding:0 18px 60px}.box{background:white;border:1px solid #dfe7f1;border-radius:14px;padding:20px;margin:0 0 18px;box-shadow:0 3px 20px #10244308}h2{font-size:20px;margin:0 0 13px}h3{font-size:16px}p{line-height:1.55}.muted{color:#697c95}.row{display:flex;gap:13px;flex-wrap:wrap;align-items:end}.field{flex:1;min-width:185px}label{display:block;margin-bottom:6px;font-size:13px;font-weight:700;color:#39516c}input,select,textarea{width:100%;font:inherit;border:1px solid #c8d5e5;border-radius:8px;padding:9px;color:#183453;background:white}textarea{min-height:95px;resize:vertical}button,.btn{background:#195eb3;border:0;color:white;border-radius:9px;padding:11px 15px;cursor:pointer;font:inherit;font-weight:600;margin:4px 5px 4px 0}button.alt,.btn.alt{background:#e9f0fa;color:#20518b}button.warn{background:#a54838}button:disabled{opacity:.45;cursor:not-allowed}table{width:100%;border-collapse:collapse;margin:10px 0;font-size:13px}th,td{border:1px solid #d7e0ea;padding:8px;vertical-align:top}th{background:#ebf1f8;text-align:left}small{color:#63788f}.pill{display:inline-block;padding:5px 10px;border-radius:30px;background:#eaf2fb;margin:3px 6px 3px 0;font-size:13px}.danger{color:#a43e37}.ok{color:#216b49}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}.metric{padding:16px;border-radius:12px;background:#f1f5fb}.metric strong{display:block;font-size:26px;margin-top:3px}.toolbar{margin:15px 0}.hidden{display:none!important}.paper{background:white}.paper h2{text-align:center}.paper .sign{margin-top:20px}.paper table{font-size:12px}.note{background:#fff7e6;border-left:4px solid #d99b2d;padding:12px 15px}.daybtn{padding:10px;background:#e9f0fa;color:#154470;border-radius:8px}.daybtn.active{background:#195eb3;color:white}.printonly{display:none}@media print{header,.no-print,button,input,textarea,select,.toolbar{display:none!important}main{max-width:none;padding:0;margin:0}.box{border:0;box-shadow:none;padding:0;margin:0}.paper{break-after:page}.paper:last-child{break-after:auto}.printonly{display:block}body{background:white}table{font-size:10px;page-break-inside:auto}tr{break-inside:avoid}th,td{padding:4px}h2{font-size:17px}}
+
+.mini-nav{display:flex;flex-wrap:wrap;gap:4px;margin:12px 0}.mini-nav button{min-width:39px;margin:2px}.lesson{background:#f6f9fd;border-left:4px solid #3970ae;padding:14px 18px;margin:14px 0;border-radius:7px}.qitem{padding:13px 16px;border:1px solid #dce6f0;border-radius:9px;margin:12px 0}.choice{display:block;padding:8px 10px;margin:3px 0;font-size:14px;font-weight:400}.choice input{width:auto;margin-right:8px}.clock{font-size:20px;font-weight:700;color:#164a83}.clock span{font-variant-numeric:tabular-nums}.btn{display:inline-block;text-decoration:none}.box a{color:#164f9a}@media print{#printCourse:not(.hidden){display:block!important}body:has(#printCourse:not(.hidden)) main>.box,body:has(#printCourse:not(.hidden)) main>p{display:none!important}}
+
+.doc-preview-header{margin:26px 0 10px;padding:10px 14px;border-radius:8px;background:#eaf2fb;color:#123d6c;font-size:15px;font-weight:700}.doc-preview-header:first-child{margin-top:4px}#previewContent>.paper{border:1px solid #d7e0ea;box-shadow:0 4px 16px #142a4312;margin-bottom:18px;padding:20px;border-radius:8px;overflow:auto}#previewContent>.paper table{font-size:11px}#previewPanel{scroll-margin-top:20px}@media print{body.printing-uppm05 #printArea{display:block!important}body.printing-uppm05 header,body.printing-uppm05 #previewPanel,body.printing-uppm05 main>.box,body.printing-uppm05 main>section{display:none!important}body.printing-uppm05 #printArea .doc-preview-header{display:none}body.printing-uppm05 #printArea>.paper{display:block!important;border:0;box-shadow:none;padding:0;margin:0;break-after:page}body.printing-uppm05 #printArea>.paper:last-child{break-after:auto}}
+
+/* ВЕРСИЯ 4: шрифты и начертания согласно УМК УП.06 v8.
+   Интерфейс — Inter / Segoe UI / Arial; документы — Times New Roman. */
+:root,html,body{font-family:Inter,'Segoe UI',Arial,sans-serif}
+button,.btn,input,select,textarea{font-family:inherit}
+label{font-weight:600}
+/* Печатные документы оформлены как УП: основной текст 11 pt, межстрочный 1.23, заголовки 15/12 pt. */
+.paper,#previewContent .paper,#printArea .paper{font-family:'Times New Roman',Times,serif!important;font-size:11pt;line-height:1.23;color:#000}
+.paper p,#previewContent .paper p,#printArea .paper p{text-align:justify}
+.paper h2,#previewContent .paper h2,#printArea .paper h2{font-family:'Times New Roman',Times,serif;font-size:15pt;line-height:1.2;text-align:center;font-weight:700}
+.paper h3,#previewContent .paper h3,#printArea .paper h3{font-family:'Times New Roman',Times,serif;font-size:12pt;line-height:1.2;font-weight:700}
+.paper table,#previewContent .paper table,#printArea .paper table{font-family:'Times New Roman',Times,serif;font-size:10pt;line-height:1.15}
+.paper th,#previewContent .paper th,#printArea .paper th{font-weight:700}
+.paper td,#previewContent .paper td,#printArea .paper td{font-weight:400}
+.paper b,.paper strong{font-weight:700}
+/* Таблица тематического плана и ведомость — компактная плотность, как в УП. */
+@page{size:A4 portrait;margin:12mm 13mm}
+@media print{
+ html,body{font-family:'Times New Roman',Times,serif!important;color:#000!important;background:#fff!important}
+ .paper,#printArea .paper{font:11pt/1.23 'Times New Roman',Times,serif!important;max-width:none!important;color:#000!important}
+ .paper h2,#printArea .paper h2{font-size:15pt!important;font-weight:700!important}
+ .paper h3,#printArea .paper h3{font-size:12pt!important;font-weight:700!important}
+ .paper p,#printArea .paper p{font-size:11pt!important;line-height:1.23!important}
+ .paper table,#printArea .paper table{font-family:'Times New Roman',Times,serif!important;font-size:10pt!important;line-height:1.1!important}
+ .paper th,.paper td,#printArea .paper th,#printArea .paper td{padding:3pt 4pt!important;border:1px solid #222!important}
+ .paper tr,#printArea .paper tr{break-inside:avoid}
+ .paper{break-after:page;page-break-after:always}
+ .paper:last-child{break-after:auto;page-break-after:auto}
+}
+
+/* Версия 5: индивидуальный одностраничный режим печати табеля и графиков.
+   Другие формы по-прежнему печатаются обычным многостраничным комплектом. */
+@page uppm05_landscape {size:A4 landscape;margin:8mm 9mm}
+@page uppm05_portrait {size:A4 portrait;margin:10mm 11mm}
+.paper.uppm05-onepage{page:uppm05_landscape;break-after:page;break-inside:avoid;page-break-inside:avoid}
+.paper.uppm05-onepage:last-child{break-after:auto}
+.paper.uppm05-onepage .compact-note{font-size:7.5pt}
+/* На экране — достоверное представление раскладки A4, без изменения оригинала. */
+#previewContent>.paper.uppm05-onepage{max-width:1123px;margin-left:auto;margin-right:auto;padding:24px}
+#previewContent>.paper.uppm05-onepage table{table-layout:fixed}
+@media print{
+ .paper.uppm05-onepage,#printArea .paper.uppm05-onepage{
+  page:uppm05_landscape!important;width:100%!important;max-width:100%!important;
+  break-inside:avoid!important;page-break-inside:avoid!important;
+  padding:0!important;margin:0!important;box-shadow:none!important;
+  font:8pt/1.05 'Times New Roman',Times,serif!important;
+ }
+ .paper.uppm05-onepage h2,#printArea .paper.uppm05-onepage h2{font-size:11pt!important;line-height:1.05!important;margin:0 0 3pt!important}
+ .paper.uppm05-onepage h3,#printArea .paper.uppm05-onepage h3{font-size:9pt!important;margin:1pt 0 2pt!important}
+ .paper.uppm05-onepage p,#printArea .paper.uppm05-onepage p{font-size:8pt!important;line-height:1.05!important;margin:1.5pt 0!important;text-align:left!important}
+ .paper.uppm05-onepage table,#printArea .paper.uppm05-onepage table{
+  font:7.3pt/1.04 'Times New Roman',Times,serif!important;
+  table-layout:fixed!important;width:100%!important;margin:2pt 0!important;
+  border-collapse:collapse!important;
+ }
+ .paper.uppm05-onepage th,.paper.uppm05-onepage td,#printArea .paper.uppm05-onepage th,#printArea .paper.uppm05-onepage td{
+  font-size:7.3pt!important;line-height:1.04!important;padding:1.3pt 2pt!important;
+  word-break:normal!important;overflow-wrap:anywhere!important;
+  vertical-align:middle!important;border:0.45pt solid #555!important;
+ }
+ .paper.uppm05-onepage tr,#printArea .paper.uppm05-onepage tr{break-inside:avoid!important}
+ .paper.uppm05-onepage hr,#printArea .paper.uppm05-onepage hr{margin:1pt 0!important;border:0;border-top:.4pt solid #aaa}
+ .paper.uppm05-onepage b,.paper.uppm05-onepage strong{font-weight:700}
+ /* Вместимость 24 тем с длинными названиями (одна сторона листа). */
+ .paper.uppm05-themes table,#printArea .paper.uppm05-themes table{font-size:6.9pt!important;line-height:1!important}
+ .paper.uppm05-themes th,.paper.uppm05-themes td,#printArea .paper.uppm05-themes th,#printArea .paper.uppm05-themes td{
+  font-size:6.9pt!important;line-height:1!important;padding:1pt 1.7pt!important;
+ }
+ .paper.uppm05-themes th:nth-child(1),.paper.uppm05-themes td:nth-child(1){width:4%}
+ .paper.uppm05-themes th:nth-child(2),.paper.uppm05-themes td:nth-child(2){width:52%}
+ .paper.uppm05-themes th:nth-child(3),.paper.uppm05-themes td:nth-child(3){width:5%}
+ .paper.uppm05-themes th:nth-child(4),.paper.uppm05-themes td:nth-child(4){width:18%}
+ .paper.uppm05-themes th:nth-child(5),.paper.uppm05-themes td:nth-child(5){width:21%}
+ .paper.uppm05-calendar th:nth-child(1),.paper.uppm05-calendar td:nth-child(1){width:11%}
+ .paper.uppm05-calendar th:nth-child(2),.paper.uppm05-calendar td:nth-child(2){width:5%}
+ .paper.uppm05-calendar th:nth-child(3),.paper.uppm05-calendar td:nth-child(3){width:46%}
+ .paper.uppm05-calendar th:nth-child(4),.paper.uppm05-calendar td:nth-child(4){width:21%}
+ .paper.uppm05-calendar th:nth-child(5),.paper.uppm05-calendar td:nth-child(5){width:17%}
+ .paper.uppm05-timesheet th,.paper.uppm05-timesheet td,#printArea .paper.uppm05-timesheet th,#printArea .paper.uppm05-timesheet td{
+  font-size:8.5pt!important;line-height:1.08!important;padding:2.5pt 3pt!important
+ }
+}
+
+/* Версия 6 — титульный лист повторяет геометрию УП.06, а не общий .paper. */
+.uppm05-header-nav{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:16px}
+.uppm05-header-nav a{text-decoration:none;display:inline-flex;align-items:center;border-radius:8px;padding:11px 16px;font-weight:700}
+.uppm05-header-nav .uppm05-nav-primary{background:#fff;color:#164a83}
+.uppm05-header-nav .uppm05-nav-secondary{background:#ffffff21;color:#fff;border:1px solid #ffffff66}
+.box a.btn.uppm05-course-cta{color:#fff!important;background:#195eb3;text-decoration:none;display:inline-flex;padding:12px 18px;font-weight:700}
+.uppm05-course-nav{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:16px;align-items:center}
+.uppm05-course-nav a{display:inline-flex;padding:11px 15px;border-radius:8px;font-weight:700;text-decoration:none}
+.uppm05-back-btn{background:#195eb3;color:#fff!important}
+.uppm05-nav-light{background:#e9f0fa;color:#20518b!important}
+/* Обложка как в УП: отдельные смысловые классы, никакого text-align:justify. */
+.paper.uppm05-cover,#previewContent .paper.uppm05-cover,#printArea .paper.uppm05-cover{
+ font:11pt/1.23 'Times New Roman',Times,serif!important;color:#000!important;
+ display:flex;flex-direction:column;box-sizing:border-box;
+ min-height:265mm;max-width:210mm;width:100%;padding:17mm 13mm 12mm;
+ text-align:center!important;page:uppm05_portrait;
+ break-inside:avoid;page-break-inside:avoid;
+}
+.paper.uppm05-cover p,#previewContent .paper.uppm05-cover p,#printArea .paper.uppm05-cover p{
+ margin:0 0 10mm!important;line-height:1.45!important;text-align:center!important;font-size:11pt!important;
+}
+.paper.uppm05-cover p.college,#previewContent .paper.uppm05-cover p.college,#printArea .paper.uppm05-cover p.college{
+ margin:0 auto 26mm!important;max-width:100%;text-align:center!important;line-height:1.4!important;
+}
+.paper.uppm05-cover h2,#previewContent .paper.uppm05-cover h2,#printArea .paper.uppm05-cover h2{
+ text-align:center!important;font:700 17pt/1.2 'Times New Roman',Times,serif!important;
+ margin:0 0 17mm!important;
+}
+.paper.uppm05-cover p.cover-pm,#previewContent .paper.uppm05-cover p.cover-pm,#printArea .paper.uppm05-cover p.cover-pm{
+ font-weight:700!important;text-transform:uppercase;text-align:center!important;
+}
+.paper.uppm05-cover p.cover-student,#previewContent .paper.uppm05-cover p.cover-student,#printArea .paper.uppm05-cover p.cover-student{
+ text-align:center!important;margin-bottom:6mm!important;
+}
+.paper.uppm05-cover p.cover-leaders,#previewContent .paper.uppm05-cover p.cover-leaders,#printArea .paper.uppm05-cover p.cover-leaders{
+ text-align:right!important;margin:7mm 0 0 auto!important;max-width:88%;
+}
+.paper.uppm05-cover p.cover-year,#previewContent .paper.uppm05-cover p.cover-year,#printArea .paper.uppm05-cover p.cover-year{
+ margin:auto 0 0!important;text-align:center!important;
+}
+@media print{
+ .uppm05-header-nav,.uppm05-course-nav{display:none!important}
+ .paper.uppm05-cover,#printArea .paper.uppm05-cover{
+  min-height:265mm!important;height:265mm!important;max-height:265mm!important;
+  max-width:none!important;width:100%!important;border:0!important;
+  margin:0!important;padding:14mm 0 0!important;
+  box-shadow:none!important;break-after:page;page-break-after:always;
+ }
+ .paper.uppm05-cover:last-child,#printArea .paper.uppm05-cover:last-child{break-after:auto;page-break-after:auto}
+}
+
+/* УП.ПМ.05: титульный лист по образцу УП.06 */
+.uppm05-cover{position:relative;min-height:275mm;box-sizing:border-box;font-family:"Times New Roman",serif!important;font-size:14pt!important;line-height:1.3!important;text-align:center!important;padding:18mm 18mm 15mm!important;display:flex;flex-direction:column;align-items:stretch;}
+.uppm05-cover .cover-college{text-align:center;font-size:13pt;line-height:1.28}
+.uppm05-cover .cover-title{font-size:20pt;font-weight:bold;text-align:center;margin-top:27mm;line-height:1.2}
+.uppm05-cover .cover-module{font-size:15pt;text-align:center;margin-top:16mm}
+.uppm05-cover .cover-person{text-align:left;font-size:14pt;line-height:2;margin-top:24mm}
+.uppm05-cover .cover-sign{text-align:right;font-size:13pt;line-height:1.8;margin-top:20mm}
+.uppm05-cover .cover-footer{margin-top:auto;text-align:center;font-size:13pt}
+@media print { .uppm05-cover{height:270mm;min-height:0!important;page-break-after:always;break-after:page} .uppm05-onepage{font-size:8pt!important;line-height:1.03!important;page-break-after:always;break-after:page}.uppm05-onepage table{font-size:7.6pt!important;line-height:1.05!important}.uppm05-onepage td,.uppm05-onepage th{padding:1.4mm 1.2mm!important;vertical-align:top}.uppm05-onepage p{margin:2mm 0!important} }
+
+
+/* ===== Приложения к дневнику: скриншоты и редактируемые таблицы ===== */
+.day-media{margin:14px 0 4px;border-top:1px dashed #c8d5e5;padding-top:12px}
+.day-media h3{font-size:15px;margin:0 0 8px}
+.dm-blocks{display:flex;flex-direction:column;gap:12px;margin:10px 0}
+.dm-block{position:relative;border:1px solid #d7e0ea;border-radius:10px;padding:10px;background:#fafbfc}
+.dm-block-image img{max-width:100%;display:block;border:1px solid #ddd;border-radius:6px}
+.dm-block-table table{width:100%;border-collapse:collapse;margin:6px 0;font-size:13px}
+.dm-block-table th,.dm-block-table td{border:1px solid #b9c8d8;padding:6px 8px;vertical-align:top}
+.dm-block-table th{background:#ebf1f8;text-align:left}
+.dm-block-table .toolbar{margin:6px 0 0}
+.dm-block-table .toolbar button{padding:7px 11px;font-size:13px}
+.dm-caption{font-weight:700;text-align:center;margin:4px 0;font-size:14px;color:#183453}
+.dm-figcap{font-style:italic;text-align:center;margin:6px 0 0;font-size:13px;color:#39516c}
+.dm-cap-label{display:block;margin-top:8px;font-size:12px;color:#39516c;font-weight:700}
+.dm-cap-input{width:100%;margin-top:4px;font-size:13px}
+.dm-range{margin-top:6px;font-size:12px;color:#5a708a;display:flex;align-items:center;gap:8px}
+.dm-range input[type=range]{width:180px}
+.dm-del{position:absolute;top:6px;right:6px;background:#e05a4a;color:#fff;border:0;border-radius:50%;width:24px;height:24px;cursor:pointer;font-size:13px;line-height:24px;text-align:center;padding:0;margin:0}
+.dm-del:hover{background:#c33f2f}
+.dm-dialog-overlay{position:fixed;inset:0;background:rgba(12,28,48,.55);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px}
+.dm-dialog{background:#fff;border-radius:12px;padding:22px;max-width:720px;width:100%;max-height:86vh;overflow-y:auto;box-shadow:0 12px 40px rgba(12,28,48,.35)}
+.dm-dialog h3{margin:0 0 12px;font-size:18px}
+.dm-dialog label{display:block;margin:8px 0;font-size:13px}
+.dm-dialog label.dm-inline{display:flex;align-items:center;gap:8px;font-weight:600}
+.dm-dialog label.dm-inline input{width:auto;margin:0}
+.dm-grid{width:100%;border-collapse:collapse;margin:10px 0}
+.dm-grid th,.dm-grid td{border:1px solid #c8d5e5;padding:2px}
+.dm-grid th{background:#ebf1f8;font-size:12px;padding:4px}
+.dm-grid input{width:100%;border:0;outline:0;padding:6px;font-size:13px;border-radius:4px}
+.dm-grid input:focus{background:#eef6ff;box-shadow:inset 0 0 0 1px #6aa5e8}
+
+/* Приложения в предварительном просмотре и на печати */
+#previewContent .paper .day-block-image,#printArea .paper .day-block-image{margin:6pt 0;text-align:center;break-inside:avoid}
+#previewContent .paper .day-block-image img,#printArea .paper .day-block-image img{max-width:100%;border:1px solid #999}
+#previewContent .paper .day-block-caption,#printArea .paper .day-block-caption{font-style:italic;text-align:center;font-size:10pt;margin:2pt 0 6pt}
+#previewContent .paper table th,#previewContent .paper table td,#printArea .paper table th,#printArea .paper table td{border:1px solid #000}
+@media print{
+ .day-media{display:none!important}
+ .day-block-image{break-inside:avoid}
+ .day-block-image img{max-width:100%!important}
+}
+
+/* Ссылка возврата на портал практик: работает и на тёмной шапке, и в светлом блоке. */
+.uppm05-nav-portal{background:#e9f0fa!important;color:#20518b!important;border:1px solid #c8d5e5!important;text-decoration:none}
+.uppm05-header-nav .uppm05-nav-portal{background:#ffffff26!important;color:#fff!important;border:1px solid #ffffff66!important}

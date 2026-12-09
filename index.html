@@ -4,26 +4,40 @@
 <title>Практика — ГАПОУ КК «Ленинградский социально-педагогический колледж»</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
-body{font-family:"Segoe UI",system-ui,sans-serif;background:#f5f7fa;color:#1a1a2e;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:20px}
-.card{background:#fff;border-radius:16px;box-shadow:0 4px 24px rgba(0,0,0,.08);padding:40px;max-width:520px;width:100%;text-align:center}
+body{font-family:"Segoe UI",system-ui,sans-serif;background:#f5f7fa;color:#1a1a2e;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:20px;gap:18px}
+.card{background:#fff;border-radius:16px;box-shadow:0 4px 24px rgba(0,0,0,.08);padding:34px 40px;max-width:520px;width:100%;text-align:center}
 h1{font-size:24px;margin-bottom:8px}
-p{color:#555;margin-bottom:28px;font-size:15px;line-height:1.5}
-.links{display:flex;flex-direction:column;gap:14px}
-.links a{display:flex;align-items:center;justify-content:center;gap:10px;padding:16px 24px;border-radius:12px;text-decoration:none;font-size:17px;font-weight:600;transition:transform .15s,box-shadow .15s}
+h2{font-size:16px;margin-bottom:6px;color:#1a1a2e}
+p{color:#555;margin-bottom:20px;font-size:15px;line-height:1.5}
+.badge{display:inline-block;font-size:12px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;padding:4px 10px;border-radius:20px;background:#eaf2fb;color:#20518b;margin-bottom:12px}
+.badge.green{background:#e6f4ea;color:#1d6b45}
+.links{display:flex;flex-direction:column;gap:12px}
+.links a{display:flex;align-items:center;justify-content:center;gap:10px;padding:15px 22px;border-radius:12px;text-decoration:none;font-size:17px;font-weight:600;transition:transform .15s,box-shadow .15s}
 .links a:hover{transform:translateY(-2px);box-shadow:0 6px 20px rgba(0,0,0,.12)}
 .links a.teacher{background:#1a73e8;color:#fff}
 .links a.student{background:#34a853;color:#fff}
+.links a.pm05{background:#7a4fd0;color:#fff}
 .icon{font-size:22px}
-.footer{margin-top:24px;font-size:13px;color:#999}
+.footer{margin-top:6px;font-size:13px;color:#999}
+.sub{font-size:13px;color:#777;margin:-8px 0 18px}
 </style>
 </head><body>
 <div class="card">
-<h1>Практика</h1>
-<p>ГАПОУ КК «Ленинградский социально-педагогический колледж».<br>Выберите кабинет для работы с практикой</p>
+<span class="badge">Производственная практика</span>
+<h1>ПМ.06 «Сопровождение информационных систем»</h1>
+<p class="sub">ГАПОУ КК «Ленинградский социально-педагогический колледж» · группа И3А · с 30.11.2026</p>
 <div class="links">
 <a class="teacher" href="teacher.html"><span class="icon">👩‍🏫</span>Кабинет преподавателя</a>
 <a class="student" href="student.html"><span class="icon">👨‍🎓</span>Кабинет студента</a>
 </div>
-<p class="footer">ПМ.06 «Сопровождение информационных систем»</p>
 </div>
+<div class="card">
+<span class="badge green">Учебная практика</span>
+<h2>УП.ПМ.05 «Проектирование и разработка информационных систем»</h2>
+<p class="sub">Группа И2Б · 15–28 декабря 2026 · 72 часа (I семестр) · сквозной проект</p>
+<div class="links">
+<a class="pm05" href="up-pm05/index.html"><span class="icon">🧩</span>Учебная практика УП.ПМ.05</a>
+</div>
+</div>
+<p class="footer">Выберите практику для работы с кабинетом</p>
 </body></html>
