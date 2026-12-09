@@ -434,10 +434,10 @@ function isWorkDayFor(dateStr,week){
    максимум, «максимумы» распределены равномерно по всему периоду. */
 function strictPerDay(combo,k,min,max,total){
  if(combo.soft){
-  /* Строгий режим выключен: набираем максимум, остаток — в последний день. */
-  const out=Array(k).fill(max);let rest=(total||0)-max*k;
-  for(let i=k-1;i>=0&&rest>0;i--){const take=Math.min(max-min,rest);out[i]-=take;rest-=take}
-  return out;
+  /* Ровное распределение: сумма дней обязана совпасть с объёмом, иначе
+     relayoutSlots терял бы слоты и расстановка дат падала. */
+  const base=Math.floor((total||0)/k),rest=(total||0)-base*k;
+  return Array.from({length:k},(_,i)=>base+(i<rest?1:0));
  }
  const perDay=Array(k).fill(min);
  if(combo.a>1){const step=(k-1)/(combo.a-1);for(let i=0;i<combo.a;i++)perDay[Math.round(i*step)]=max}
@@ -451,8 +451,7 @@ function datePlan(){
  const total=totalHours();
  if(!total)return {ok:false,reason:'В графике нет часов — расставлять нечего.'};
  const min=Math.max(1,dailyMin()||1),max=Math.max(min,dailyMax());
- const kMin=Math.ceil(total/max),kMax=Math.floor(total/min);
- if(kMin>kMax)return {ok:false,reason:`Объём ${total} ч нельзя разложить по дням от ${min} до ${max} ч: нужно от ${kMin} до ${kMax} дней, а это невозможно.`};
+ const kMin=Math.ceil(total/max),kMax=Math.max(kMin,Math.floor(total/min));
  const start=$('scheduleStart')?.value||'',end=$('scheduleEnd')?.value||'';
  const anyDay=!!$('datesAllowWeekends')?.checked,week=workDaysMode();
  const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
@@ -493,6 +492,15 @@ function datePlan(){
   /* Строгий режим выключен — ровно 6 или 8 ч не обязательны: берём максимум
      на каждый день и остаток в последний. */
   k=kMin;combo={a:kMin,b:0,soft:true};
+ }
+ if(!combo){
+  /* Строгий режим включён, но объём не делится на 6/8 (например, 21 ч).
+     Даты всё равно расставляем: пользователь нажал кнопку ради календаря,
+     а не ради сообщения об ошибке. Часы делятся поровну, и об этом
+     сообщается в статусе — «Пересобрать часы по лимитам» потом приведёт
+     дни к 6/8, если это возможно. */
+  const days=Math.max(1,Math.min(kMax||1,period.length||kMin));
+  k=days;combo={a:0,b:0,soft:true};
  }
  if(!combo)return {ok:false,reason:`Объём ${total} ч нельзя разложить по ${min}–${max} ч в день ни при каком числе дней. Измените общий объём или лимиты часов в день.`};
  if(!start)return {ok:false,reason:'Укажите дату начала периода — без неё не из чего выбирать дни.'};
@@ -631,6 +639,11 @@ function applyGapDates(plan){
 }
 function datePlanText(plan){
  const a=plan.combo.a,b=plan.combo.b;
+ if(plan.combo.soft){
+  const per=Math.floor(plan.total/plan.k),rest=plan.total-per*plan.k;
+  const desc=rest?`${plan.k-rest}×${per} ч + ${rest}×${per+1} ч`:`${plan.k}×${per} ч`;
+  return `${plan.total} ч по ${plan.k} ${plan.week==='6'?'дням (пн–сб)':'рабочим дням (пн–пт)'}: ${desc}`;
+ }
  const desc=b===0?`${a}×${plan.max} ч`:a===0?`${b}×${plan.min} ч`:`${a}×${plan.max} ч + ${b}×${plan.min} ч`;
  return `${plan.total} ч по ${plan.k} ${plan.week==='6'?'дням (пн–сб)':'рабочим дням (пн–пт)'}: ${desc}`;
 }
@@ -1211,11 +1224,17 @@ function fillMetaInputs(){
  $('scheduleTitle').value=schedule.title||'';
  $('scheduleGroup').value=schedule.group||'';
 }
-/* Даты и объём — производные от графика, их всегда показываем из модели.
-   Название и группу здесь не трогаем: пользователь правит их руками, и
-   «Расставить даты по параметрам» возвращала имя файла и старую группу. */
+/* Период показываем по датированным дням и только в пустые поля. В графике
+   из файла первые дни часто без даты (объединённые ячейки), а последний день
+   может быть далеко от остальных: брать даты по краям массива нельзя — поле
+   «Дата начала» становилось пустым и расстановка требовала ввести период
+   заново. Введённый пользователем период не перезаписываем. */
 function fillMetadata(){
- $('scheduleStart').value=schedule.days[0]?.date||'';$('scheduleEnd').value=schedule.days.at(-1)?.date||'';
+ const dated=schedule.days.map(d=>String(d.date||'').trim()).filter(Boolean).sort();
+ if(dated.length){
+  if(!$('scheduleStart').value)$('scheduleStart').value=dated[0];
+  if(!$('scheduleEnd').value)$('scheduleEnd').value=dated[dated.length-1];
+ }
  $('scheduleTotal').value=totalHours();
 }
 /* Ручной перенос графика на другие даты: дни сохраняют свою длительность,
