@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Универсальный конфигуратор производственной практики</title>
-<link rel="stylesheet" href="style.css?v=20261209a">
+<link rel="stylesheet" href="style.css?v=20261209b">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 </head>
@@ -50,6 +50,11 @@
   </div>
   <p class="muted">«Применить даты вручную» переносит график на выбранный период (количество дней сохраняется). «Пересобрать часы по лимитам» — автоматически перераспределяет общий объём графика по рабочим дням так, чтобы в каждом дне было строго минимум или максимум часов (по умолчанию 6 или 8 ч), а сумма осталась прежней; порядок тем сохраняется. «Расставить даты по параметрам» — раскладывает часы по датам выбранного периода, по 6–8 ч в день, суббота — по галочке. «Скорректировать часы» открывает редактор извлечённых строк. Дни с 7/9/11 ч система пересобирает сама при импорте и перед расчётом.</p>
   <div id="importStatus" class="muted"></div>
+  <div class="row">
+    <button class="alt" onclick="exportScheduleJson()">Выгрузить готовый график (JSON)</button>
+    <label class="pill">Загрузить готовый график (JSON) <input id="scheduleJsonFile" type="file" accept=".json" onchange="importScheduleJson(this.files[0])" style="width:230px"></label>
+  </div>
+  <p class="muted">Готовый график в JSON — это рабочая копия плана: дни, темы, часы и назначения преподавателей. Выгрузите его один раз и подгружайте вместо повторного разбора DOCX: темы и часы берутся из файла как есть, ничего не пересчитывается. Подходит и утверждённая конфигурация <b>PP06_CONFIG</b>.</p>
   <div id="importMapping" class="hidden">
     <h3>Проверка распознанной таблицы</h3>
     <p class="muted">Проверьте строки и при необходимости выберите столбцы с датой, темой и количеством часов. Для расчёта требуется дата, тема и часы по каждой строке либо дата и часы с названием работы.</p>
@@ -241,8 +246,8 @@
 </section>
 </div>
 
-<script src="pp-data.js?v=20261209a"></script>
-<script src="teacher-auth.js?v=20261209a"></script>
-<script src="teacher.js?v=20261209a"></script>
-<script src="github-publish.js?v=20261209a"></script>
+<script src="pp-data.js?v=20261209b"></script>
+<script src="teacher-auth.js?v=20261209b"></script>
+<script src="teacher.js?v=20261209b"></script>
+<script src="github-publish.js?v=20261209b"></script>
 </body></html>

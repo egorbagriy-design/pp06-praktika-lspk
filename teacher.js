@@ -1202,6 +1202,32 @@ async function readPdf(file){
  for(let p=1;p<=pdf.numPages;p++){const page=await pdf.getPage(p),content=await page.getTextContent();let rows=[];for(const item of content.items){if(!item.str.trim())continue;const y=Math.round(item.transform[5]);let row=rows.find(x=>Math.abs(x.y-y)<=2);if(!row){row={y,items:[]};rows.push(row)}row.items.push({x:item.transform[4],text:item.str})}rows.sort((a,b)=>b.y-a.y).forEach(r=>lines.push(r.items.sort((a,b)=>a.x-b.x).map(x=>x.text).join('  ')))}
  return pdfTextRows(lines.join('\n'));
 }
+/* Служебные строки таблицы графика: шапка, итоги, названия модулей и разделов.
+   Они не являются темами — иначе «МДК.06.01 …» или «Раздел 1» попадали в план
+   отдельной темой. */
+function isServiceRow(title){
+ return /^(итого|всего|примечание|пояснени|мдк|умд|пм[\s.]|модул|тема\s*\d|раздел\s*\d)/i.test(String(title).trim());
+}
+/* Индексы строк-заголовков разделов. Кроме явного названия модуля заголовок
+   узнаётся по часам: если у строки без даты часы равны сумме часов нескольких
+   следующих строк с датой (до следующего такого же заголовка) и это не мелкий
+   шаг расписания, а объём раздела, — это итог раздела, а не тема.
+   Часы раздела нужны только как контрольная сумма — слоты по ним не строятся. */
+function sectionHeaderRows(rows,cols){
+ const {di,ti,hi,noDates}=cols,out=new Set();
+ const hoursOf=r=>{const v=Number(String(hi>=0?r[hi]||'':'').replace(',','.'));return Number.isInteger(v)&&v>0?v:0};
+ const dated=r=>!noDates&&di>=0&&!!String(r[di]||'').trim();
+ rows.forEach((r,ri)=>{const t=String(r[ti]||'').trim();if(t&&isServiceRow(t))out.add(ri)});
+ if(noDates)return out;
+ const undated=[];
+ rows.forEach((r,ri)=>{if(!out.has(ri)&&hoursOf(r)&&!dated(r))undated.push(ri)});
+ undated.forEach((ri,gi)=>{
+  const next=undated[gi+1]??rows.length;let sum=0,lines=0;
+  for(let k=ri+1;k<next;k++)if(hoursOf(rows[k])&&dated(rows[k])){sum+=hoursOf(rows[k]);lines++}
+  if(lines>1&&sum===hoursOf(rows[ri]))out.add(ri);
+ });
+ return out;
+}
 function setImportTable(tables,name){
  const score=t=>{const flat=t.flat().join(' ');return Math.min(t.length,100)+Math.max(...t.map(r=>r.length),1)*3+(/дата|число/i.test(flat)?20:0)+(/час|об[ъе]м/i.test(flat)?20:0)+(/тема|вид работ|содержание/i.test(flat)?20:0)+(/\d{1,2}[./-]\d{1,2}[./-]\d{2,4}/.test(flat)?30:0)};
  const selected=[...tables].sort((a,b)=>score(b)-score(a))[0];
@@ -1254,7 +1280,7 @@ async function handleScheduleFile(file){
   else if(ext==='docx'){tables=await docxTables(file)}
   else if(ext==='xlsx'||ext==='xls'){if(!window.XLSX)throw Error('Модуль XLSX не загрузился.');const wb=XLSX.read(await file.arrayBuffer(),{type:'array'});tables=wb.SheetNames.map(n=>XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:false,defval:''}))}
   else if(ext==='pdf'){tables=[await readPdf(file)]}
-  else if(ext==='json'){const obj=JSON.parse(await file.text());if(obj.type==='PP06_CONFIG'&&obj.slots){schedule={title:obj.title||BASE.title,group:obj.group||BASE.group,year:obj.year||BASE.year,days:obj.days,topics:obj.topics,slots:obj.slots,source:file.name};model.teachers=obj.teachers||model.teachers;model.assignments=[];fillMetaInputs();fillMetadata();invalidate();$('importStatus').textContent='JSON-график загружен напрямую.';return}else throw Error('JSON должен быть утверждённой конфигурацией PP06_CONFIG.')}
+  else if(ext==='json'){await importScheduleJson(file);return}
   else throw Error('Формат не поддерживается. Используйте DOCX, PDF, XLSX, CSV, TSV, TXT или JSON.');
   tables=tables.filter(t=>t&&t.length&&t.some(r=>r.some(c=>String(c??'').trim())));
   if(!tables.length)throw Error('В файле не найдены таблицы или строки с данными.');
@@ -1361,10 +1387,20 @@ function applyImportedSchedule(){
    teacher:String(rowTeacherQueue.length?rowTeacherQueue.shift():(rowTeacherRest||'')).trim()});
 };
  let rowTeacherQueue=[],rowTeacherRest='';
+ const headerRows=sectionHeaderRows(rows,{di,ti,hi,noDates});let sectionHoursSum=0;
  rows.forEach((r,ri)=>{
   if(ri===0&&r.some(x=>/дат|тема|работ|час|раздел/i.test(String(x))))return;
   const dateCell=noDates?'':String(r[di]||'').trim();if(dateCell)currentDate=dateCell;
-  const title=String(r[ti]||'').trim();if(!title||/^(итого|всего|примечание|мдк[\s.]*\d|тема\s*\d|раздел\s*\d)/i.test(title)||/^[\d.,\-–—()]+$/.test(title))return;
+  const title=String(r[ti]||'').trim();if(!title||/^[\d.,\-–—()]+$/.test(title))return;
+  /* Строка-заголовок раздела («МДК.06.01 …», «УМД.05.01 …», «Раздел 1») часто
+     несёт суммарные часы всего раздела. Темой она не становится: иначе
+     раздел на 42 ч попадал в план отдельной темой и объём удваивался.
+     Часы раздела нужны только как контрольная сумма. */
+  if(headerRows.has(ri)||isServiceRow(title)){
+   const sh=Number(String(hi>=0?r[hi]||'':'').replace(',','.'));
+   if(Number.isInteger(sh)&&sh>0&&!/^(итого|всего)/i.test(title))sectionHoursSum+=sh;
+   return;
+  }
   const htxt=hi>=0?String(r[hi]||'').trim():'';
   let rowHours=Number(htxt.replace(',','.'));
   if(!Number.isInteger(rowHours)||rowHours<1){const hm=(dateCell+' '+htxt).match(/\((\d+)\s*(?:ч|час)?\)|(\d+)\s*(?:ч|час(?:а|ов)?)\b/i);rowHours=hm?+(hm[1]||hm[2]):0}
@@ -1418,11 +1454,63 @@ function applyImportedSchedule(){
     ?`<b>Дат в файле не было — расставлены по параметрам:</b> ${esc(datePlanText(placed))}, ${fmtDate(placed.dates[0])} — ${fmtDate(placed.dates[placed.dates.length-1])}.${placed.extended?' <span class="danger">В выбранном периоде '+placed.periodDays+' дней — последние дни вышли за дату окончания.</span>':''}`
     :`<div class="validation-errors"><b>Дат в файле нет, и расставить их не удалось.</b><p>${esc(placed?placed.reason:'Не указана дата начала периода.')}</p><p>Укажите «Дату начала» (и при необходимости «Дату окончания») и нажмите «Расставить даты по параметрам».</p><div class="toolbar"><button class="primary" onclick="assignDatesFromPeriod()">Расставить даты по параметрам</button></div></div>`)
   :'';
- $('importStatus').innerHTML=`<span class="ok">График импортирован: ${schedule.days.length} дней, ${schedule.topics.length} тем, ${slots.length} часов.</span>${dateNote}${fixedAfterImport?` <b>Дни автоматически пересобраны строго по ${allowedDayHours().join(' или ')} ч.</b>`:''} ${pinned?`<b>Из файла перенесена расчасовка: ${pinned.hours} ч закреплено за ${pinned.people} преподават.</b> Остальные ${totalHours()-pinned.hours} ч дозаполнит кнопка «Рассчитать график преподавателей».`:(datesMissing&&placed&&placed.ok?'Теперь задайте общую нагрузку и дневной максимум каждого преподавателя.':'Теперь задайте общую нагрузку и дневной максимум каждого преподавателя.')}`;
+ /* Часы разделов — только контроль: если сумма строк не совпала с объявленным
+    объёмом раздела, это сигнал, что часть строк не распознана. */
+ const sectionNote=sectionHoursSum&&sectionHoursSum!==slots.length
+  ?` <span class="danger">Сумма часов по разделам в файле — ${sectionHoursSum} ч, а по строкам распознано ${slots.length} ч. Проверьте таблицу: возможно, часть строк не распознана.</span>`
+  :'';
+ $('importStatus').innerHTML=`<span class="ok">График импортирован: ${schedule.days.length} дней, ${schedule.topics.length} тем, ${slots.length} часов.</span>${dateNote}${sectionNote}${fixedAfterImport?` <b>Дни автоматически пересобраны строго по ${allowedDayHours().join(' или ')} ч.</b>`:''} ${pinned?`<b>Из файла перенесена расчасовка: ${pinned.hours} ч закреплено за ${pinned.people} преподават.</b> Остальные ${totalHours()-pinned.hours} ч дозаполнит кнопка «Рассчитать график преподавателей».`:(datesMissing&&placed&&placed.ok?'Теперь задайте общую нагрузку и дневной максимум каждого преподавателя.':'Теперь задайте общую нагрузку и дневной максимум каждого преподавателя.')}`;
  teachersUI();stats();calendarUI();themeUI();detailUI();
  const entered=enteredBefore;if(entered&&entered!==slots.length)$('importStatus').innerHTML+=`<p class="danger">Внимание: введённый общий объём ${entered} ч не совпадает с извлечёнными ${slots.length} ч. Используется сумма строк графика.</p>`;
 }
 function restoreDefaultSchedule(){if(!releaseSplitForNewSchedule())return;schedule={title:BASE.title,group:BASE.group,year:BASE.year,days:clone(BASE.days),topics:clone(BASE.topics),slots:clone(BASE.slots),source:BASE.source||'Встроенный график ПМ.06'};model.assignments=[];model.approved=false;persist();fillMetaInputs();fillMetadata();teachersUI();stats();calendarUI();themeUI();detailUI();studentsUI();syncSemesterUI();$('importStatus').textContent='Восстановлен встроенный график ПМ.06.'}
+/* ===== Готовый график в JSON: выгрузить → сохранить → подгрузить обратно =====
+   Это не конфигурация для студента, а рабочая копия графика: дни, темы, слоты,
+   список преподавателей и назначения. При загрузке ничего не пересчитывается —
+   темы и часы берутся из файла как есть, поэтому повторный импорт не может
+   «поплыть» из-за парсинга DOCX. */
+function scheduleJsonPayload(){
+ return {type:'PP06_SCHEDULE',version:1,exportedAt:new Date().toISOString(),title:schedule.title,group:schedule.group,year:schedule.year,source:schedule.source,
+  days:schedule.days,topics:schedule.topics,slots:schedule.slots,teachers:model.teachers,assignments:model.assignments,approved:!!model.approved,totalHours:totalHours()};
+}
+function exportScheduleJson(){
+ if(!schedule.slots.length){$('importStatus').innerHTML='<span class="danger">График пуст — выгружать нечего. Загрузите файл графика или восстановите встроенный.</span>';return}
+ syncMetaFields();
+ const safe=s=>String(s||'').replace(/[^\p{L}\p{N}]+/gu,'_').replace(/^_+|_+$/g,'');
+ download('GRAFIK_'+(safe(schedule.group)||'gruppa')+'_'+totalHours()+'ch.json',JSON.stringify(scheduleJsonPayload(),null,2));
+ $('importStatus').innerHTML=`<span class="ok">Готовый график выгружен: ${schedule.days.length} дней, ${schedule.topics.length} тем, ${totalHours()} ч.</span> Этот же файл можно подгрузить обратно кнопкой «Загрузить готовый график (JSON)».`;
+}
+/* Принимает как рабочую копию PP06_SCHEDULE, так и утверждённую PP06_CONFIG —
+   в обоих случаях темы и часы берутся из файла без пересчёта. */
+function normalizeScheduleJson(obj){
+ if(!obj||typeof obj!=='object')throw Error('Файл не содержит JSON-объекта.');
+ if(!['PP06_SCHEDULE','PP06_CONFIG'].includes(obj.type))throw Error('Это не график практики: ожидался тип PP06_SCHEDULE или PP06_CONFIG.');
+ if(!Array.isArray(obj.days)||!obj.days.length)throw Error('В файле нет дней графика.');
+ if(!Array.isArray(obj.topics)||!obj.topics.length)throw Error('В файле нет тем графика.');
+ if(!Array.isArray(obj.slots)||!obj.slots.length)throw Error('В файле нет часов (слотов).');
+ const slots=obj.slots.map(s=>({day:+s.day,date:String(s.date||''),order:+s.order||1,topic:+s.topic,...(s.teacher?{teacher:String(s.teacher)}:{})}));
+ if(slots.some(s=>!Number.isInteger(s.day)||s.day<0||s.day>=obj.days.length))throw Error('Часы ссылаются на несуществующий день.');
+ if(slots.some(s=>!Number.isInteger(s.topic)||s.topic<0||s.topic>=obj.topics.length))throw Error('Часы ссылаются на несуществующую тему.');
+ const days=obj.days.map(d=>({date:String(d.date||''),hours:+d.hours||0}));
+ const topics=obj.topics.map((t,i)=>({id:i,section:String(t.section??''),title:String(t.title??''),hours:+t.hours||0}));
+ const teachers=(Array.isArray(obj.teachers)&&obj.teachers.length?obj.teachers:model.teachers).map(t=>({...t,maxPerDay:Number(t.maxPerDay)||6}));
+ const assignments=Array.isArray(obj.assignments)?obj.assignments.slice(0,slots.length).map(n=>String(n??'')):[];
+ while(assignments.length<slots.length)assignments.push('');
+ return {schedule:{title:String(obj.title||'График практики'),group:String(obj.group||'Группа не указана'),year:+obj.year||new Date().getFullYear(),days,topics,slots,source:String(obj.source||'Загруженный JSON-график')},teachers,assignments,approved:!!obj.approved};
+}
+async function importScheduleJson(file){
+ if(!file)return;
+ try{
+  if(!releaseSplitForNewSchedule())return;
+  const data=normalizeScheduleJson(JSON.parse(await file.text()));
+  schedule=data.schedule;model.teachers=data.teachers;model.assignments=data.assignments;model.approved=data.approved;
+  assignmentRepairNotice='';
+  persist();$('importMapping').classList.add('hidden');
+  fillMetaInputs();fillMetadata();teachersUI();stats();calendarUI();themeUI();detailUI();studentsUI();syncSemesterUI();
+  $('importStatus').innerHTML=`<span class="ok">Готовый график загружен из JSON: ${schedule.days.length} дней, ${schedule.topics.length} тем, ${totalHours()} ч.</span> Темы и часы взяты из файла как есть — ничего не пересчитывалось.`;
+ }catch(e){$('importStatus').innerHTML='<span class="danger">Не удалось загрузить график: '+esc(e.message)+'</span>'}
+ finally{const inp=$('scheduleJsonFile');if(inp)inp.value=''}
+}
 function exportScheduleTemplate(){
  const rows=[['Дата','Раздел','Тема / вид работ','Часы'],['01.12.2026','6.1.1','Пример темы 1',4],['01.12.2026','6.1.2','Пример темы 2',4],['02.12.2026','6.1.3','Пример темы 3',6]];
  download('Шаблон_графика_практики.csv','\ufeff'+rows.map(r=>r.map(x=>'"'+String(x).replaceAll('"','""')+'"').join(';')).join('\r\n'),'text/csv;charset=utf-8');
