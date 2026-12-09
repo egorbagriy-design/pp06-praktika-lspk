@@ -446,9 +446,11 @@ function strictPerDay(combo,k,min,max,total){
 }
 /* План расстановки дат по параметрам: сколько дней нужно, какие это даты и
    сколько часов в каждом дне. Ничего не меняет — только считает, чтобы можно
-   было показать пользователю предложение до применения. */
-function datePlan(){
- const total=totalHours();
+   было показать пользователю предложение до применения.
+   Объём можно передать явно: при импорте это поле «Общий объём (часы)»,
+   потому что в файле обычно весь курс, а нужен объём текущего периода. */
+function datePlan(explicitTotal){
+ const total=explicitTotal||totalHours();
  if(!total)return {ok:false,reason:'В графике нет часов — расставлять нечего.'};
  const min=Math.max(1,dailyMin()||1),max=Math.max(min,dailyMax());
  const kMin=Math.ceil(total/max),kMax=Math.max(kMin,Math.floor(total/min));
@@ -687,9 +689,59 @@ function fitTeacherLoad(){
  persist();
  return true;
 }
+/* Открыт ли предпросмотр импорта: загруженный файл ещё не применён к графику. */
+function importPreviewPending(){
+ return !!(importedTables[0]&&importedTables[0].length&&$('importMapping')&&!$('importMapping').classList.contains('hidden'));
+}
+/* Пока предпросмотр открыт, график ещё старый: кнопка «Расставить даты»
+   действовала на него, а пустые клетки дат в таблице оставались пустыми —
+   выглядело как «даты не расставляются». Заполняем колонку даты прямо в
+   загруженных строках: тема с её часами попадает в день, где укладывается
+   в лимит, а даты идут по выбранному периоду. */
+function assignDatesInPreview(){
+ const rows=importedTables[0],di=+$('mapDate').value,hi=+$('mapHours').value;
+ if(!rows||di<0)return false;
+ /* Объём берём из поля «Общий объём (часы)»: в файле часто весь курс (108 ч),
+    а в текущем периоде нужна только часть. Без этого план считался по всей
+    таблице и не помещался в период. */
+ const total=loadTargetHours()||(()=>{
+  const start=rows.some(r=>/дат|тема|час|работ|раздел/i.test(String(r[0]??'')))?1:0;
+  return rows.slice(start).reduce((a,r)=>{const n=Number(String(r[hi]??'').replace(',','.'));return a+(Number.isFinite(n)&&n>0?n:0)},0);
+ })();
+ const plan=datePlan(total);
+ if(!plan.ok){$('importStatus').innerHTML='<span class="danger">'+esc(plan.reason)+'</span>';return true}
+ const short=d=>{const p=String(d).split('-');return `${p[2]}.${p[1]}.${String(p[0]).slice(2)}`};
+ const hoursOf=r=>{const n=Number(String(r[hi]??'').replace(',','.'));return Number.isFinite(n)&&n>0?n:1};
+ const isHeader=r=>r.some(x=>/дат|тема|час|работ|раздел/i.test(String(x??'')));
+ let row=isHeader(rows[0])?1:0,day=0,moved=0,used=0;
+ while(row<rows.length&&day<plan.dates.length){
+  const cap=plan.perDay[day];let sum=0;
+  while(row<rows.length){
+   const h=hoursOf(rows[row]);
+   /* Введённый объём — граница: строки сверх него в период не ставим, иначе
+      график вылезал за дату окончания. */
+      if(used+h>total)break;
+   if(sum>0&&sum+h>cap)break;
+   rows[row][di]=short(plan.dates[day]);
+   sum+=h;used+=h;row++;moved++;
+  }
+  day++;
+ }
+ /* Строки, которым не хватило дней, ставим в последнюю дату периода: терять
+    темы нельзя, а объём пользователь увидит в таблице и поправит. */
+ if(row<rows.length&&plan.dates.length){
+  const last=short(plan.dates[plan.dates.length-1]);
+  for(;row<rows.length;row++){rows[row][di]=last;moved++}
+ }
+ const cols=[+$('mapDate').value,+$('mapTopic').value,+$('mapHours').value,+$('mapSection').value,+$('mapTeacher').value].filter(x=>Number.isInteger(x)&&x>=0);
+ editImportedRows(rows,cols);
+ $('importStatus').innerHTML=`<span class="ok">Даты вписаны в таблицу: ${moved} строк на ${plan.dates.length} дней, период ${fmtDate(plan.dates[0])} — ${fmtDate(plan.dates[plan.dates.length-1])}.</span> Нажмите «Использовать этот график», чтобы применить его.`;
+ return true;
+}
 /* Расставляет даты по параметрам: период из формы, 6–8 ч в день, суббота —
    по галочке. Вызывается кнопкой и автоматически при импорте файла без дат. */
 function assignDatesFromPeriod(){
+ if(importPreviewPending()&&assignDatesInPreview())return true;
  if(!schedule.slots.length){$('importStatus').innerHTML='<span class="danger">Сначала загрузите график — расставлять даты пока не к чему.</span>';return false}
  syncMetaFields();
  const sat=$('datesAllowSaturday');
