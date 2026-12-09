@@ -678,6 +678,7 @@ function fitTeacherLoad(){
    по галочке. Вызывается кнопкой и автоматически при импорте файла без дат. */
 function assignDatesFromPeriod(){
  if(!schedule.slots.length){$('importStatus').innerHTML='<span class="danger">Сначала загрузите график — расставлять даты пока не к чему.</span>';return false}
+ syncMetaFields();
  const sat=$('datesAllowSaturday');
  if(sat){model.workDays=sat.checked?'6':'5';if($('workDays'))$('workDays').value=model.workDays;persist()}
  /* Поле «Общий объём (часы)» главнее объёма из файла: введённые 72 ч не должны
@@ -685,19 +686,27 @@ function assignDatesFromPeriod(){
     плана, а поля периода не трогаем — applyLoadTarget(true) их не переписывает. */
  const trimmed=applyLoadTarget(true);
  if(trimmed)fitTeacherLoad();
- /* Если в графике есть дни без даты — заполняем только их, не трогая уже
-    датированные дни и стоящие в них фамилии. Полная пересборка нужна только
-    когда даты есть у всех дней (пользователь сознательно меняет календарь). */
- const gaps=datePlanGaps();
+ /* Даты за пределами введённого периода — это календарь из файла или прошлой
+    сессии. Оставлять их нельзя: пользователь ждёт свой период, а видел бы
+    старые (сентябрьские) даты и думал, что кнопка не сработала. */
+ const start=$('scheduleStart')?.value||'',end=$('scheduleEnd')?.value||'';
+ const outside=schedule.days.some(d=>{
+  const v=String(d.date||'').trim();
+  return v&&((start&&v<start)||(end&&v>end));
+ });
+ /* Пустые дни дозаполняем, только если весь остальной календарь уже в
+    выбранном периоде: иначе график остался бы наполовину старым. Полная
+    пересборка ниже переносит темы, часы и закреплённые Ф.И.О. вместе со
+    слотами, поэтому фамилии не теряются. */
+ const gaps=outside?null:datePlanGaps();
  if(gaps&&gaps.ok){
   applyGapDates(gaps);
   fillMetadata();teachersUI();stats();calendarUI();themeUI();detailUI();studentsUI();
   const span=`${fmtDate(gaps.dates[0])} — ${fmtDate(gaps.dates[gaps.dates.length-1])}`;
   $('importStatus').innerHTML=`<span class="ok">Даты расставлены в пустые дни: ${esc(datePlanText(gaps))}, период ${span}. Уже датированные дни и фамилии не изменились.</span>`+
-   (trimmed?` <b>Объём приведён к введённым ${gaps.total+totalHours()-gaps.total} ч.</b>`:'');
+   (trimmed?` <b>Объём приведён к введённым ${totalHours()} ч.</b>`:'');
   return true;
  }
- if(gaps&&!gaps.ok){$('importStatus').innerHTML='<span class="danger">'+esc(gaps.reason)+'</span>';return false}
  const plan=datePlan();
  if(!plan.ok){$('importStatus').innerHTML='<span class="danger">'+esc(plan.reason)+'</span>';return false}
  relayoutSlots(plan.dates,plan.perDay);
@@ -734,6 +743,7 @@ function loadTargetHours(){
    недостающие добавляются в последнюю тему. Темы без часов удаляются, дни
    перенумеровываются, назначения обрезаются/дополняются вместе с часами. */
 function applyLoadTarget(quiet){
+ syncMetaFields();
  const want=loadTargetHours(),cur=schedule.slots.length;
  if(want===null||!cur||want===cur)return false;
  const ordered=schedule.slots.map((s,i)=>({s,i}))
@@ -1179,15 +1189,32 @@ async function handleScheduleFile(file){
   else if(ext==='docx'){tables=await docxTables(file)}
   else if(ext==='xlsx'||ext==='xls'){if(!window.XLSX)throw Error('Модуль XLSX не загрузился.');const wb=XLSX.read(await file.arrayBuffer(),{type:'array'});tables=wb.SheetNames.map(n=>XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:false,defval:''}))}
   else if(ext==='pdf'){tables=[await readPdf(file)]}
-  else if(ext==='json'){const obj=JSON.parse(await file.text());if(obj.type==='PP06_CONFIG'&&obj.slots){schedule={title:obj.title||BASE.title,group:obj.group||BASE.group,year:obj.year||BASE.year,days:obj.days,topics:obj.topics,slots:obj.slots,source:file.name};model.teachers=obj.teachers||model.teachers;model.assignments=[];fillMetadata();invalidate();$('importStatus').textContent='JSON-график загружен напрямую.';return}else throw Error('JSON должен быть утверждённой конфигурацией PP06_CONFIG.')}
+  else if(ext==='json'){const obj=JSON.parse(await file.text());if(obj.type==='PP06_CONFIG'&&obj.slots){schedule={title:obj.title||BASE.title,group:obj.group||BASE.group,year:obj.year||BASE.year,days:obj.days,topics:obj.topics,slots:obj.slots,source:file.name};model.teachers=obj.teachers||model.teachers;model.assignments=[];fillMetaInputs();fillMetadata();invalidate();$('importStatus').textContent='JSON-график загружен напрямую.';return}else throw Error('JSON должен быть утверждённой конфигурацией PP06_CONFIG.')}
   else throw Error('Формат не поддерживается. Используйте DOCX, PDF, XLSX, CSV, TSV, TXT или JSON.');
   tables=tables.filter(t=>t&&t.length&&t.some(r=>r.some(c=>String(c??'').trim())));
   if(!tables.length)throw Error('В файле не найдены таблицы или строки с данными.');
   setImportTable(tables,file.name);
  }catch(e){$('importStatus').innerHTML='<span class="danger">'+esc(e.message)+'</span>'}
 }
+/* Переносит введённые пользователем название и группу в график. Нужен перед
+   сохранением и выгрузкой документов: сами поля пишут в schedule по вводу,
+   но кнопки вызывают функцию и до того, как поле потеряет фокус. */
+function syncMetaFields(){
+ const title=$('scheduleTitle').value.trim(),group=$('scheduleGroup').value.trim();
+ if(title)schedule.title=title;
+ if(group)schedule.group=group;
+}
+/* Ставит в поля название и группу из графика. Нужен только там, где график
+   подменяется программно (загрузка JSON, восстановление встроенного): в
+   остальных случаях поля — источник истины и перерисовкой не затрагиваются. */
+function fillMetaInputs(){
+ $('scheduleTitle').value=schedule.title||'';
+ $('scheduleGroup').value=schedule.group||'';
+}
+/* Даты и объём — производные от графика, их всегда показываем из модели.
+   Название и группу здесь не трогаем: пользователь правит их руками, и
+   «Расставить даты по параметрам» возвращала имя файла и старую группу. */
 function fillMetadata(){
- $('scheduleTitle').value=schedule.title||'';$('scheduleGroup').value=schedule.group||'';
  $('scheduleStart').value=schedule.days[0]?.date||'';$('scheduleEnd').value=schedule.days.at(-1)?.date||'';
  $('scheduleTotal').value=totalHours();
 }
@@ -1324,7 +1351,7 @@ function applyImportedSchedule(){
  teachersUI();stats();calendarUI();themeUI();detailUI();
  const entered=enteredBefore;if(entered&&entered!==slots.length)$('importStatus').innerHTML+=`<p class="danger">Внимание: введённый общий объём ${entered} ч не совпадает с извлечёнными ${slots.length} ч. Используется сумма строк графика.</p>`;
 }
-function restoreDefaultSchedule(){if(!releaseSplitForNewSchedule())return;schedule={title:BASE.title,group:BASE.group,year:BASE.year,days:clone(BASE.days),topics:clone(BASE.topics),slots:clone(BASE.slots),source:BASE.source||'Встроенный график ПМ.06'};model.assignments=[];model.approved=false;persist();fillMetadata();teachersUI();stats();calendarUI();themeUI();detailUI();studentsUI();syncSemesterUI();$('importStatus').textContent='Восстановлен встроенный график ПМ.06.'}
+function restoreDefaultSchedule(){if(!releaseSplitForNewSchedule())return;schedule={title:BASE.title,group:BASE.group,year:BASE.year,days:clone(BASE.days),topics:clone(BASE.topics),slots:clone(BASE.slots),source:BASE.source||'Встроенный график ПМ.06'};model.assignments=[];model.approved=false;persist();fillMetaInputs();fillMetadata();teachersUI();stats();calendarUI();themeUI();detailUI();studentsUI();syncSemesterUI();$('importStatus').textContent='Восстановлен встроенный график ПМ.06.'}
 function exportScheduleTemplate(){
  const rows=[['Дата','Раздел','Тема / вид работ','Часы'],['01.12.2026','6.1.1','Пример темы 1',4],['01.12.2026','6.1.2','Пример темы 2',4],['02.12.2026','6.1.3','Пример темы 3',6]];
  download('Шаблон_графика_практики.csv','\ufeff'+rows.map(r=>r.map(x=>'"'+String(x).replaceAll('"','""')+'"').join(';')).join('\r\n'),'text/csv;charset=utf-8');
@@ -2310,7 +2337,7 @@ function fixTeacherSum(){
 }
 function initUI(){
  repairStaleAssignments();
- fillMetadata();$('scheduleTitle').value=schedule.title||'';$('scheduleGroup').value=schedule.group||'';
+ fillMetaInputs();fillMetadata();
  syncLoadLimits();syncSemesterUI();
  $('method').value=model.method||'balanced';teachersUI();stats();calendarUI();themeUI();detailUI();publishUI();studentsUI();
  $('importStatus').textContent='Текущий источник: '+(schedule.source||'встроенный график')+'.';

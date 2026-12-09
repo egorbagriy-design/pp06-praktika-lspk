@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Универсальный конфигуратор производственной практики</title>
-<link rel="stylesheet" href="style.css?v=20261202j">
+<link rel="stylesheet" href="style.css?v=20261202k">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 </head>
@@ -32,8 +32,8 @@
   <p class="muted">Загрузите исходный график в DOCX, PDF, XLSX, CSV, TSV, TXT или JSON. Данные будут извлечены в таблицу, которую можно проверить и скорректировать до расчёта. Старый формат DOC предварительно сохраните как DOCX. Для чтения PDF и XLSX требуется подключение к интернету; DOCX и CSV можно обрабатывать локально.</p>
   <div class="row">
     <div class="field"><label>Файл графика</label><input id="scheduleFile" type="file" accept=".docx,.pdf,.xlsx,.xls,.csv,.tsv,.txt,.json" onchange="handleScheduleFile(this.files[0])"></div>
-    <div class="field"><label>Название практики / программы</label><input id="scheduleTitle" placeholder="Например: Производственная практика по ПМ.06"></div>
-    <div class="field"><label>Группа</label><input id="scheduleGroup" placeholder="ИСП-23-2"></div>
+    <div class="field"><label>Название практики / программы</label><input id="scheduleTitle" placeholder="Например: Производственная практика по ПМ.06" oninput="syncMetaFields()"></div>
+    <div class="field"><label>Группа</label><input id="scheduleGroup" placeholder="ИСП-23-2" oninput="syncMetaFields()"></div>
   </div>
   <div class="row">
     <div class="field"><label>Дата начала</label><input id="scheduleStart" type="date"></div>
@@ -241,8 +241,8 @@
 </section>
 </div>
 
-<script src="pp-data.js?v=20261202j"></script>
-<script src="teacher-auth.js?v=20261202j"></script>
-<script src="teacher.js?v=20261202j"></script>
-<script src="github-publish.js?v=20261202j"></script>
+<script src="pp-data.js?v=20261202k"></script>
+<script src="teacher-auth.js?v=20261202k"></script>
+<script src="teacher.js?v=20261202k"></script>
+<script src="github-publish.js?v=20261202k"></script>
 </body></html>
