@@ -73,7 +73,7 @@ function getPracticeConfig(){
   return PRACTICE_CONFIG[practiceType()];
 }
 function getProjectObject(){let p=PROJECTS.find(x=>x.name===st.project);return p?.obj||(st.project?'проект «'+st.project+'»':'выбранную информационную систему')}
-function projectGoal(){return 'Получить практический опыт внедрения, сопровождения, проверки надёжности и документирования ' + getProjectObject() + ' в условиях производственной практики.'}
+function projectGoal(){return 'Получить практический опыт внедрения, сопровождения, проверки надёжности и документирования ' + getProjectObject() + ' в условиях ' + practiceKindDative() + ' практики.'}
 function dayGoal(i){const tasks=dayTasks(i);let titles=tasks.map(t=>activeSchedule().topics[t.id].title);return (titles.length===1?titles[0]:'Выполнить этапы: '+titles.join('; '))+' применительно к проекту «'+(st.project||'тема не выбрана')+'».'}
 function dayObjectives(i){const tasks=dayTasks(i);let a=[];for(const t of tasks){const guide=topicGuide(t.id);a.push(guide[0]);a.push('Оформить результат: '+guide[1]);}a.push('Зафиксировать выполненные действия, созданные материалы и подтверждения в дневнике практики.');return [...new Set(a)]}
 /* Поле #project — источник истины для темы. Список #projectSelect — быстрый выбор.
@@ -209,13 +209,30 @@ function pp06GradebookPage(){
 }
 /* Набор документов зависит от вида практики (производственная / учебная). */
 function getDocList(){return getPracticeConfig().docs;}
-function setPracticeType(t){
- t=(t==='stud')?'stud':'production';
- st.practiceType=t;
- localStorage.setItem(KEY,JSON.stringify(st));
+/* Смена вида практики перестраивает статус плана, день (цель формулируется по виду
+   практики) и открытый предпросмотр. Введённый текст уже сохранён в st.reports. */
+function refreshPracticeTypeUi(){
  renderDocButtons();
+ const ps=$('planStatus');
+ if(ps&&typeof planStatusHtml==='function')ps.innerHTML=planStatusHtml();
+ if(typeof renderDays==='function')renderDays();
  const cap=$('previewCaption');
  if(cap&&!$('previewPanel').classList.contains('hidden'))previewAll();
+}
+function setPracticeType(t,manual){
+ t=(t==='stud')?'stud':'production';
+ st.practiceType=t;
+ st.practiceTypeManual=manual!==false;
+ localStorage.setItem(KEY,JSON.stringify(st));
+ refreshPracticeTypeUi();
+}
+/* Вернуть вид практики, который задаёт загруженный график. */
+function setPracticeTypeAuto(){
+ st.practiceTypeManual=false;
+ const auto=schedulePracticeType();
+ if(auto)st.practiceType=auto;
+ localStorage.setItem(KEY,JSON.stringify(st));
+ refreshPracticeTypeUi();
 }
 function renderDocButtons(){
  const box=$('docButtons');if(!box)return;
@@ -224,14 +241,21 @@ function renderDocButtons(){
   +'<button class="alt" onclick="printDoc(\'workSchedule\')">Отдельно: график практики</button>';
  const bp=$('btnTypeProduction'),bs=$('btnTypeStud');
  const isStud=practiceType()==='stud';
- if(bp){bp.className=isStud?'alt':'';bp.disabled=isStud;}
- if(bs){bs.className=isStud?'':'alt';bs.disabled=!isStud;}
- /* Когда вид практики задан загруженным графиком, ручной выбор блокируется,
-    иначе учебный график можно случайно оформить пакетами производственной. */
- const forced=PP06_DATA.customSchedule&&schedulePracticeType();
- if(forced){if(bp)bp.disabled=true;if(bs)bs.disabled=true;}
+ /* Заблокирована кнопка уже выбранного вида, вторая остаётся рабочей. */
+ if(bp){bp.className=isStud?'alt':'';bp.disabled=!isStud;}
+ if(bs){bs.className=isStud?'':'alt';bs.disabled=isStud;}
+ /* Выбор всегда доступен: график даёт лишь значение по умолчанию, а студент
+    вправе оформить комплект другого вида практики. */
+ const fromSchedule=PP06_DATA.customSchedule&&schedulePracticeType();
+ const autoBtn=$('btnTypeAuto');
+ if(autoBtn){autoBtn.hidden=!fromSchedule;autoBtn.disabled=!fromSchedule||!st.practiceTypeManual;autoBtn.textContent='Как в графике ('+(fromSchedule==='stud'?'учебная':'производственная')+')';}
  const note=$('practiceTypeNote');
- if(note){note.hidden=!forced;note.textContent=forced?'Вид практики определён загруженным графиком («'+practiceKind()+' практика»), комплект документов подобран автоматически.':'';}
+ if(note){
+  note.hidden=false;
+  note.textContent=st.practiceTypeManual&&fromSchedule
+   ?'Вид практики выбран вручную: '+practiceKind()+' практика. График задавал «'+(fromSchedule==='stud'?'учебную':'производственную')+'» — нажмите «Как в графике», чтобы вернуться.'
+   :'Вид практики: '+practiceKind()+' практика'+(fromSchedule?' (определён графиком, можно изменить)':'')+'. Комплект документов и заголовки соответствуют выбранному виду.';
+ }
 }
 function previewDocument(type){showPreview([type]);}
 function previewAll(){showPreview(getDocList().map(p=>p[0]));}

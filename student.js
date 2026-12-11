@@ -1,6 +1,6 @@
 
 const D=PP06_DATA, KEY='pp06_student_v1', PKEY='pp06_plan_v1';
-let st={fio:'',group:'И3А',practiceType:'production',org:'',orgShortName:'',orgLegalAddress:'',orgActualAddress:'',orgActivity:'',orgHead:'',orgSupervisor:'',collegeSupervisor:'',orgSupervisorPosition:'',orgPhone:'',orgEmail:'',orgWebsite:'',orgDescription:'',project:'',reports:{},savedDays:{},final:'',day:0};let plan=null;
+let st={fio:'',group:'И3А',practiceType:'production',practiceTypeManual:false,org:'',orgShortName:'',orgLegalAddress:'',orgActualAddress:'',orgActivity:'',orgHead:'',orgSupervisor:'',collegeSupervisor:'',orgSupervisorPosition:'',orgPhone:'',orgEmail:'',orgWebsite:'',orgDescription:'',project:'',reports:{},savedDays:{},final:'',day:0};let plan=null;
 try{st={...st,...JSON.parse(localStorage.getItem(KEY))}}catch(e){}st.reports=st.reports||{};st.savedDays=st.savedDays||{};try{plan=JSON.parse(localStorage.getItem(PKEY))}catch(e){}
 const $=id=>document.getElementById(id),esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;'),date=s=>s.split('-').reverse().join('.');
 /* Вид практики: 'production' (производственная) или 'stud' (учебная).
@@ -8,7 +8,9 @@ const $=id=>document.getElementById(id),esc=s=>String(s??'').replaceAll('&','&am
    Выбранный график задаёт вид практики сам: если загружена учебная практика,
    комплект документов должен быть учебным независимо от прежнего переключателя. */
 function schedulePracticeType(){const src=String(PP06_DATA.practiceKind||'')+' '+String(activeSchedule().title||'');if(/учебн|stud/i.test(src))return 'stud';if(/производствен|production/i.test(src))return 'production';return '';}
-function practiceType(){const fromSchedule=schedulePracticeType();if(PP06_DATA.customSchedule&&fromSchedule)return fromSchedule;return st.practiceType==='stud'?'stud':'production';}
+/* Ручной выбор студента главнее графика: график лишь задаёт значение по умолчанию.
+   Так учебный график можно оформить комплектом производственной практики и наоборот. */
+function practiceType(){if(st.practiceTypeManual)return st.practiceType==='stud'?'stud':'production';const fromSchedule=schedulePracticeType();if(PP06_DATA.customSchedule&&fromSchedule)return fromSchedule;return st.practiceType==='stud'?'stud':'production';}
 function practiceKind(){return practiceType()==='stud'?'учебная':'производственная';}
 function practiceKindDative(){return practiceType()==='stud'?'учебной':'производственной';}
 function practiceSpecialty(){return String(PP06_DATA.specialty||'').trim()||'09.02.07 Информационные системы и программирование';}
@@ -34,12 +36,13 @@ function saveStudent(){['fio','group','practiceType','specialty','org','orgShort
 function profileFio(){return String(st.fio??'').trim()||'________________';}
 function profileGroup(){return String(st.group??'').trim()||'И3А';}
 function profileIdentity(){return {fio:profileFio(),group:profileGroup()};}
-/* Вид практики по активному графику важнее ручного переключателя: учебный график
-   не должен оформляться пакетами производственной практики. */
-function syncPracticeTypeFromSchedule(){const auto=schedulePracticeType();if(!PP06_DATA.customSchedule||!auto||st.practiceType===auto)return '';st.practiceType=auto;localStorage.setItem(KEY,JSON.stringify(st));return auto;}
+/* Вид практики из графика применяется, только пока студент не выбрал его вручную. */
+function syncPracticeTypeFromSchedule(){const auto=schedulePracticeType();if(!PP06_DATA.customSchedule||!auto||st.practiceTypeManual||st.practiceType===auto)return '';st.practiceType=auto;localStorage.setItem(KEY,JSON.stringify(st));return auto;}
 function planStatusHtml(){
- const kind=' Вид практики по графику: '+practiceKind()+'.';
- if(!plan)return '<span class="muted">Используется встроенный график. Фамилии преподавателей ещё не утверждены. Учебная часть работает независимо от них.</span>';
+ /* Вид практики может быть выбран вручную, тогда график на него уже не влияет. */
+ const fromSchedule=PP06_DATA.customSchedule&&schedulePracticeType();
+ const kind=' Вид практики: '+practiceKind()+(st.practiceTypeManual&&fromSchedule?' (выбран вручную)':'')+'.';
+ if(!plan)return '<span class="muted">Используется встроенный график. Фамилии преподавателей ещё не утверждены. Учебная часть работает независимо от них.</span>'+kind;
  if(plan.approved)return '<span class="ok">Утверждённый график загружен. Ответственные преподаватели доступны в документах.</span>'+kind;
  return '<span class="muted">Загружен черновик графика: он принят без утверждения, часы и темы работают. Распределение преподавателей может измениться.</span>'+kind;
 }
@@ -172,7 +175,7 @@ async function importStudent(f){if(!f)return;try{
  }catch(e){alert('Ошибка резервной копии: '+e.message)}}
 function heading(name){
  const identity=profileIdentity(),S=activeSchedule(),total=slots().length,period=S.days.length?date(S.days[0].date)+' — '+date(S.days.at(-1).date):'________________';
- return `<h2>${name}</h2><p><b>${esc(S.title||'Производственная практика')}</b> · ${esc(identity.group||S.group)} · ${period} · ${total} часов</p><p><b>Студент:</b> ${esc(identity.fio)} · <b>Группа:</b> ${esc(identity.group)}</p><p><b>Организация:</b> ${esc(st.org||'________________')} · <b>Проект / ИС:</b> ${esc(st.project||'________________')}</p><p><b>Руководитель от организации:</b> ${esc(st.orgSupervisor||'________________')} · <b>Руководитель от колледжа:</b> ${esc(st.collegeSupervisor||'________________')}</p>`;
+ return `<h2>${name}</h2><p><b>${esc(S.title||practiceKind()+' практика')}</b> ┬╖ ${esc(identity.group||S.group)} ┬╖ ${period} ┬╖ ${total} часов</p><p><b>Студент:</b> ${esc(identity.fio)} · <b>Группа:</b> ${esc(identity.group)}</p><p><b>Организация:</b> ${esc(st.org||'________________')} · <b>Проект / ИС:</b> ${esc(st.project||'________________')}</p><p><b>Руководитель от организации:</b> ${esc(st.orgSupervisor||'________________')} · <b>Руководитель от колледжа:</b> ${esc(st.collegeSupervisor||'________________')}</p>`;
 }
 function paper(s){return '<section class="box paper">'+s+'</section>'}
 function printDoc(type){saveStudent();let output='';if(type==='diary'){output+=paper(heading('ДНЕВНИК ' + practiceKind().toUpperCase() + ' ПРАКТИКИ')+`<p>Руководитель практики от организации: ${esc(st.orgSupervisor||'________________')}</p><p>Руководитель практики от колледжа: ${esc(st.collegeSupervisor||'________________')}</p>`+'<table><tr><th>Дата</th><th>Выполненная работа</th><th>Часов</th><th>Преподаватели и часы</th><th>Подпись руководителя</th></tr>'+activeSchedule().days.map((d,i)=>`<tr><td>${date(d.date)}</td><td><b>Цель:</b> ${esc(dayGoal(i))}<br><b>Работа:</b> ${esc((st.reports[i]||{}).actions||dayTasks(i).map(x=>activeSchedule().topics[x.id].title).join('; '))}</td><td>${d.hours}</td><td>${esc(dayOwner(i))}</td><td></td></tr>`).join('')+'</table><p>Итого: '+slots().length+' часов. Подпись руководителя от организации _______________ &nbsp; Подпись руководителя от колледжа _______________</p>')}
