@@ -264,3 +264,57 @@ _run_all.py: 26 скриптов, ИТОГО FAIL: 0.
 practiceKind в данных и headless-прогон practice-registry.js на четырёх практиках
 (фильтрация по виду, вид из названия, перенос вида при применении графика).
 Полный прогон _run_all.py: 28 скриптов, ИТОГО FAIL: 0.
+ОБНОВЛЕНИЕ ВЕРСИИ 25 - раздельная публикация практик по разделам
+------------------------------------------------------------------
+Публикации разделов больше не смешиваются. Учебная практика УП.ПМ.05 публикуется
+в свой файл up-pm05/published.js, производственная практика ПМ.06 — в published.js
+корня сайта. Студент видит практики своего раздела: они появляются, как только
+он входит в нужный раздел портала.
+
+Файлы публикации:
+- published.js (корень): window.PP06_PUBLISHED = [...] — производственная практика;
+- up-pm05/published.js (новый файл): window.PP06_PUBLISHED_STUD = [...] — учебная
+  практика; подключён только в up-pm05/student.html.
+
+Реестр практик (practice-registry.js):
+- REG_SCOPE читается из window.PP06_REGISTRY_SCOPE ('stud' для up-pm05/student.html);
+- REG_KEYS: у учебного раздела свои ключи uppm05_registry_v1, uppm05_current_practice_id,
+  uppm05_plan_v1, uppm05_student_v1 и группа по умолчанию И2Б; у производственного —
+  прежние pp06_* и И3А;
+- regPublished() берёт список своего раздела (PP06_PUBLISHED_STUD либо PP06_PUBLISHED);
+- REG_TYPES: учебный раздел принимает UPPM05_CONFIG / UPPM05_SCHEDULE, производственный —
+  PP06_CONFIG / PP06_SCHEDULE; regValidate() отвергает файл чужого раздела с понятным
+  сообщением;
+- regKindOf() считает UPPM05_CONFIG учебной практикой даже без слова «учебная» в названии;
+- regRenderedItems() при отсутствии контейнера берёт вид области страницы.
+
+Кабинет преподавателя производственной практики (teacher.js):
+- pubScope() определяет раздел по переключателю вида практики, pubListScope() отдаёт
+  только практики своего вида, pubFileNote() подсказывает, куда положить файл;
+- publishCurrentPractice() проставляет cfg.practiceKind=pubScope(), поэтому практика
+  никогда не попадёт в чужой раздел;
+- publishedJsContent() собирает PP06_PUBLISHED_STUD для учебного вида и PP06_PUBLISHED
+  для производственного.
+
+Кабинет преподавателя УП.ПМ.05 (up-pm05/teacher.html, up-pm05/teacher.js):
+- новый раздел «6. Публикация практик для студентов»: кнопка «Опубликовать текущий
+  график», «Скачать published.js», список #publishedList со счётчиком практик другого
+  вида, панель GitHub #ghPanel и статус #ghStatus;
+- публикуется только учебный вид, файл — up-pm05/published.js, переменная PP06_PUBLISHED_STUD;
+- up-pm05/teacher.html подключает ../github-publish.js с window.PP06_GH_SCOPE='stud'.
+
+Публикация на GitHub (github-publish.js):
+- ghScope()/ghFile()/ghVarName()/ghTypes() выбирают файл, переменную и типы по разделу:
+  up-pm05/published.js + PP06_PUBLISHED_STUD + UPPM05_CONFIG для учебного раздела,
+  published.js + PP06_PUBLISHED + PP06_CONFIG для производственного;
+- ghRead/ghPush/ghPull работают с файлом своего раздела и не перезаписывают чужой;
+- в панели появилась строка «Раздел … файл публикации …».
+
+Навигация и кэш:
+- версия кэша поднята до ?v=20261210a во всех HTML портала (обе папки раздела).
+
+Проверено: новые тесты _e2e_publish_split.py (56 проверок: реестр учебного раздела
+в headless-браузере, импорт UPPM05_CONFIG и отказ PP06_CONFIG, раздельные функции
+публикации в обоих кабинетах, gh-раздел в github-publish.js) и _e2e_syntax_all.py
+(синтаксис восьми JS-файлов обоих разделов). Полный прогон _run_all.py:
+30 скриптов, ИТОГО FAIL: 0.

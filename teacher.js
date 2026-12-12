@@ -1121,43 +1121,62 @@ function download(name,contents,mime='application/json;charset=utf-8'){const blo
 function exportConfig(approved){if(approved){const c=check();if(!c.complete){$('notice').textContent='Нельзя утвердить: '+c.errors.join(' ');return}model.approved=true;persist();stats();studentsUI()}download(model.approved?'UTVERZHDENNYI_GRAFIK_PRAKTIKI.json':'CHERNOVIK_GRAFIKA_PRAKTIKI.json',JSON.stringify(buildConfig(model.approved),null,2));$('notice').textContent=model.approved?'Утверждённый график скачан. Студент импортирует его в свой кабинет.':'Файл скачан как черновик. Студент может загрузить его без утверждения: часы и темы в нём корректные.';if(approved){publishCurrentPractice(false)}}
 
 /* ---------- Публикация практик для студенческой версии ---------- */
+/* Разделы портала публикуют практики независимо: кабинет производственной
+   практики пишет published.js в корень сайта, кабинет учебной — свой файл
+   up-pm05/published.js. Поэтому библиотека делится по виду практики: список
+   публикации показывает только практики своего раздела, а опубликованная
+   практика всегда уходит в тот раздел, которому принадлежит кабинет. */
 const PUB_KEY='pp06_publish_library_v1';
+const PUB_NL=String.fromCharCode(10);
+function pubKindOf(c){
+ const code=c&&c.practiceKind==='stud'?'stud':c&&c.practiceKind==='production'?'production':(/учебн/i.test(String((c||{}).title||''))?'stud':'production');
+ return code;
+}
+function practiceKindLabel(c){return pubKindOf(c)==='stud'?'учебная':'производственная'}
+function pubScope(){return practiceKindCode()==='stud'?'stud':'production'}
 function pubList(){try{const a=JSON.parse(localStorage.getItem(PUB_KEY));return Array.isArray(a)?a:[]}catch(e){return[]}}
+function pubListScope(){return pubList().filter(c=>pubKindOf(c)===pubScope())}
 function pubSave(a){try{localStorage.setItem(PUB_KEY,JSON.stringify(a))}catch(e){$('notice').innerHTML='<span class="danger">Не удалось сохранить библиотеку публикации: хранилище браузера переполнено. Скачайте published.js и распространяйте его как файл.</span>'}}
 function pubId(c){return [c.title||'',c.group||'',c.year||''].join('|')}
+/* Куда положить файл раздела — подсказка преподавателю. */
+function pubFileNote(){return pubScope()==='stud'?'up-pm05/published.js рядом с up-pm05/student.html':'published.js в корне сайта рядом со student.html'}
 /* Добавляет текущий утверждённый график в библиотеку опубликованных практик. */
 function publishCurrentPractice(showMessage=true){
  const c=check();
  if(!c.complete){if(showMessage)$('notice').innerHTML='<span class="danger">Нельзя опубликовать: сначала рассчитайте график — '+c.errors.map(esc).join(' ')+'</span>';return false}
  const cfg=buildConfig(true);
+ /* Вид берём из переключателя кабинета, чтобы практика не попала в чужой раздел. */
+ cfg.practiceKind=pubScope();
  const arr=pubList().filter(x=>pubId(x)!==pubId(cfg));
  arr.push(cfg);pubSave(arr);publishUI();
- if(showMessage)$('notice').innerHTML='<span class="ok">Практика «'+esc(cfg.title)+'» добавлена в список публикации. Скачайте published.js и положите его в папку со студенческой версией рядом со student.html.</span>';
+ if(showMessage)$('notice').innerHTML='<span class="ok">Практика «'+esc(cfg.title)+'» добавлена в список публикации раздела «'+practiceKindWord()+'». Скачайте published.js и положите его в '+pubFileNote()+'.</span>';
  return true;
 }
-/* Формирует содержимое published.js со всеми опубликованными практиками. */
+/* Формирует содержимое published.js только для практик своего раздела. */
 function publishedJsContent(){
- const arr=pubList();
- return '/* published.js — опубликованные практики.\n   Создано '+new Date().toLocaleString('ru-RU')+' кабинетом преподавателя.\n   Положите этот файл в папку студенческой версии рядом со student.html и course.html. */\nwindow.PP06_PUBLISHED = '+JSON.stringify(arr,null,2)+';\n';
+ const arr=pubListScope(),stud=pubScope()==='stud';
+ const head='/* published.js - опубликованные практики раздела "'+(stud?'Учебная практика':'Производственная практика')+'".';
+ return [head,
+  '   Создано '+new Date().toLocaleString('ru-RU')+' кабинетом преподавателя.',
+  '   Положите этот файл в '+pubFileNote()+'. */',
+  'window.'+(stud?'PP06_PUBLISHED_STUD':'PP06_PUBLISHED')+' = '+JSON.stringify(arr,null,2)+';'
+ ].join(PUB_NL)+PUB_NL;
 }
 function downloadPublishedJs(){
- const arr=pubList();
+ const arr=pubListScope();
  if(!arr.length){$('notice').textContent='Список публикации пуст. Нажмите «Опубликовать практику».';return}
  download('published.js',publishedJsContent(),'application/javascript;charset=utf-8');
- $('notice').innerHTML='<span class="ok">published.js скачан ('+arr.length+' практик). Замените им файл published.js в папке студенческой версии — практики появятся у студентов в разделе «Практика».</span>';
+ $('notice').innerHTML='<span class="ok">published.js скачан ('+arr.length+' практик раздела «'+practiceKindWord()+'»). Положите его в '+pubFileNote()+' — практики появятся у студентов этого раздела.</span>';
 }
-function publishRemove(i){pubSave(pubList().filter((x,idx)=>idx!==i));publishUI()}
-function publishDownloadOne(i){const c=pubList()[i];if(c)download((c.title||'praktika').replace(/[^\p{L}\p{N}]+/gu,'_')+'_'+(c.group||'').replace(/[^\p{L}\p{N}]+/gu,'_')+'.json',JSON.stringify(c,null,2))}
+/* Индексы кнопок относятся к списку своего раздела, а удаляем по идентификатору. */
+function publishRemove(i){const c=pubListScope()[i];if(!c)return;pubSave(pubList().filter(x=>pubId(x)!==pubId(c)));publishUI()}
+function publishDownloadOne(i){const c=pubListScope()[i];if(c)download((c.title||'praktika').replace(/[^\p{L}\p{N}]+/gu,'_')+'_'+(c.group||'').replace(/[^\p{L}\p{N}]+/gu,'_')+'.json',JSON.stringify(c,null,2))}
 function publishUI(){
  const box=$('publishedList');if(!box)return;
- const arr=pubList();
- if(!arr.length){box.innerHTML='<p class="muted">Опубликованных практик пока нет. Настройте график и нажмите «Опубликовать текущий график».</p>';return}
- box.innerHTML='<table><thead><tr><th>Название практики</th><th>Вид</th><th>Группа</th><th>Год</th><th>Часов</th><th>Статус</th><th>Действия</th></tr></thead><tbody>'+arr.map((c,i)=>`<tr><td>${esc(c.title||'')}</td><td>${practiceKindLabel(c)}</td><td>${esc(c.group||'')}</td><td>${esc(c.year||'')}</td><td>${c.totalHours||0}</td><td>${c.approved?'<span class="ok">утверждена</span>':'<span class="danger">черновик</span>'}</td><td><button class="alt" onclick="publishDownloadOne(${i})">Скачать JSON</button><button class="alt" onclick="publishRemove(${i})">Убрать</button></td></tr>`).join('')+'</tbody></table>';
-}
-/* Вид практики из опубликованного графика: по practiceKind, иначе по названию. */
-function practiceKindLabel(c){
- const code=c&&c.practiceKind==='stud'?'stud':c&&c.practiceKind==='production'?'production':(/учебн/i.test(String((c||{}).title||''))?'stud':'production');
- return code==='stud'?'учебная':'производственная';
+ const arr=pubListScope(),other=pubList().length-arr.length;
+ const note=other?'<p class="muted">Ещё '+other+' практик(и) другого вида — они публикуются из кабинета преподавателя своего раздела.</p>':'';
+ if(!arr.length){box.innerHTML='<p class="muted">В разделе «'+practiceKindWord()+'» опубликованных практик пока нет. Настройте график и нажмите «Опубликовать текущий график».</p>'+note;return}
+ box.innerHTML='<table><thead><tr><th>Название практики</th><th>Вид</th><th>Группа</th><th>Год</th><th>Часов</th><th>Статус</th><th>Действия</th></tr></thead><tbody>'+arr.map((c,i)=>`<tr><td>${esc(c.title||'')}</td><td>${practiceKindLabel(c)}</td><td>${esc(c.group||'')}</td><td>${esc(c.year||'')}</td><td>${c.totalHours||0}</td><td>${c.approved?'<span class="ok">утверждена</span>':'<span class="danger">черновик</span>'}</td><td><button class="alt" onclick="publishDownloadOne(${i})">Скачать JSON</button><button class="alt" onclick="publishRemove(${i})">Убрать</button></td></tr>`).join('')+'</tbody></table>'+note;
 }
 
 async function importConfig(file){if(!file)return;try{if(!releaseSplitForNewSchedule())return;const obj=JSON.parse(await file.text());if(obj.type!=='PP06_CONFIG'||obj.version!==1||!Array.isArray(obj.slots)||!Array.isArray(obj.days)||!Array.isArray(obj.topics))throw Error('Неверный формат конфигурации');schedule={title:obj.title||BASE.title,group:obj.group||BASE.group,year:obj.year||BASE.year,practiceKind:obj.practiceKind==='stud'?'stud':obj.practiceKind==='production'?'production':(/учебн/i.test(String(obj.title||''))?'stud':'production'),days:obj.days,topics:obj.topics,slots:obj.slots,source:obj.source||'Импортированный JSON'};model={...model,teachers:(obj.teachers||model.teachers).map(t=>({...t,maxPerDay:Number(t.maxPerDay)||6})),assignments:obj.assignments||[],approved:!!obj.approved};assignmentRepairNotice='';persist();initUI();$('notice').textContent='Конфигурация загружена.'}catch(e){alert('Ошибка импорта: '+e.message)}}

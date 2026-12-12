@@ -1,13 +1,27 @@
 /* practice-registry.js — реестр практик для студенческой версии.
    Источники:
-   1) window.PP06_PUBLISHED из published.js — практики, опубликованные преподавателем;
+   1) window.PP06_PUBLISHED (раздел «Производственная практика», корень сайта)
+      и window.PP06_PUBLISHED_STUD (раздел «Учебная практика», up-pm05/) —
+      практики, опубликованные преподавателем своего раздела;
    2) localStorage — практики, импортированные студентом вручную (JSON-файл).
    Выбранная практика подменяет PP06_DATA до запуска student.js / course.js,
-   поэтому подключать этот файл нужно сразу после pp-data.js. */
+   поэтому подключать этот файл нужно сразу после pp-data.js.
 
-const REG_KEY = 'pp06_registry_v1';
-const REG_CURRENT = 'pp06_current_practice_id';
-const REG_PLAN = 'pp06_plan_v1';
+   Область задаётся до подключения: <script>window.PP06_REGISTRY_SCOPE='stud'</script>.
+   Учебный раздел хранит выбор в своих ключах, чтобы не мешать производственной
+   практике на том же компьютере. */
+
+const REG_SCOPE = window.PP06_REGISTRY_SCOPE === 'stud' ? 'stud' : 'production';
+const REG_KEYS = REG_SCOPE === 'stud'
+  ? { local: 'uppm05_registry_v1', current: 'uppm05_current_practice_id',
+      plan: 'uppm05_plan_v1', student: 'uppm05_student_v1', defaultGroup: 'И2Б' }
+  : { local: 'pp06_registry_v1', current: 'pp06_current_practice_id',
+      plan: 'pp06_plan_v1', student: 'pp06_student_v1', defaultGroup: 'И3А' };
+
+const REG_KEY = REG_KEYS.local;
+const REG_CURRENT = REG_KEYS.current;
+const REG_PLAN = REG_KEYS.plan;
+const REG_CONTAINER = 'practiceChooser';
 
 function regEsc(s) {
   return String(s ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;')
@@ -25,21 +39,27 @@ function regSaveLocal(arr) {
   try { localStorage.setItem(REG_KEY, JSON.stringify(arr)); } catch (e) { /* ignore */ }
 }
 
-/* published.js может содержать как массив, так и одиночный объект. */
+/* published.js может содержать как массив, так и одиночный объект.
+   Каждый раздел публикует свой файл, поэтому источник выбирается по области:
+   учебная практика читает PP06_PUBLISHED_STUD, производственная — PP06_PUBLISHED. */
 function regPublished() {
-  const src = window.PP06_PUBLISHED;
+  const src = REG_SCOPE === 'stud'
+    ? (window.PP06_PUBLISHED_STUD || window.PP06_PUBLISHED)
+    : (window.PP06_PUBLISHED || window.PP06_PUBLISHED_STUD);
   if (!src) return [];
   const arr = Array.isArray(src) ? src : [src];
-  return arr.filter(x => x && x.type === 'PP06_CONFIG');
+  return arr.filter(x => x && (x.type === 'PP06_CONFIG' || x.type === 'UPPM05_CONFIG'));
 }
 
 function regId(c) { return [c.title || '', c.group || '', c.year || ''].join('|'); }
 
 /* Вид практики задаёт преподаватель в своём кабинете. Читаем practiceKind из
-   графика, а если он не заполнен — определяем по названию. */
+   графика, а если он не заполнен — определяем по названию и типу файла: график
+   УП.ПМ.05 всегда учебная практика, даже если в названии нет слова «учебная». */
 function regKindOf(c) {
-  if (!c) return 'production';
+  if (!c) return REG_SCOPE;
   if (c.practiceKind === 'stud' || c.practiceKind === 'production') return c.practiceKind;
+  if (String(c.type || '') === 'UPPM05_CONFIG' || String(c.type || '') === 'UPPM05_SCHEDULE') return 'stud';
   return /учебн/i.test(String(c.title || '')) ? 'stud' : 'production';
 }
 function regKindLabel(kind) { return kind === 'stud' ? 'Учебная практика' : 'Производственная практика'; }
@@ -109,17 +129,18 @@ function regActivate(id) {
   return item.config;
 }
 
-/* Если студент ещё не менял группу (или она пустая), подставляем группу практики:
-   иначе документы уйдут с чужой группой из встроенного шаблона. */
+/* Если студент ещё не менял группу (или она совпадает с группой по умолчанию
+   для этого раздела), подставляем группу практики: иначе документы уйдут с чужой
+   группой из встроенного шаблона. */
 function regPrefillGroup(group) {
   if (!group) return;
   try {
-    const raw = localStorage.getItem('pp06_student_v1');
+    const raw = localStorage.getItem(REG_KEYS.student);
     const st = raw ? JSON.parse(raw) : {};
     const current = String(st.group || '').trim();
-    if (current && current !== 'И3А') return;
+    if (current && current !== REG_KEYS.defaultGroup) return;
     st.group = group;
-    localStorage.setItem('pp06_student_v1', JSON.stringify(st));
+    localStorage.setItem(REG_KEYS.student, JSON.stringify(st));
   } catch (e) { /* ignore */ }
 }
 
@@ -131,12 +152,15 @@ function regDeactivate() {
 }
 
 /* ---------- импорт JSON вручную ---------- */
-/* Принимаем и утверждённую конфигурацию (PP06_CONFIG), и рабочий график
-   (PP06_SCHEDULE), выгруженный преподавателем без утверждения: темы, часы и даты
-   в них одинаковые, поэтому студенту не нужно ждать «утверждённый» вариант. */
+/* Принимаем и утверждённую конфигурацию, и рабочий график, выгруженный
+   преподавателем без утверждения: темы, часы и даты в них одинаковые, поэтому
+   студенту не нужно ждать «утверждённый» вариант. Тип файла сверяется с областью:
+   учебный раздел принимает только графики УП.ПМ.05. */
+const REG_TYPES = REG_SCOPE === 'stud' ? ['UPPM05_CONFIG', 'UPPM05_SCHEDULE'] : ['PP06_CONFIG', 'PP06_SCHEDULE'];
+
 function regValidate(obj) {
-  if (!obj || !['PP06_CONFIG', 'PP06_SCHEDULE'].includes(obj.type))
-    throw new Error('Это не график практики (ожидается PP06_CONFIG или PP06_SCHEDULE).');
+  if (!obj || !REG_TYPES.includes(obj.type))
+    throw new Error('Это не график практики ' + regKindLabel(REG_SCOPE).toLowerCase() + ' (ожидается ' + REG_TYPES.join(' или ') + ').');
   if (!Array.isArray(obj.days) || !obj.days.length) throw new Error('В конфигурации отсутствуют дни практики.');
   if (!Array.isArray(obj.topics) || !obj.topics.length) throw new Error('В конфигурации отсутствуют темы.');
   if (!Array.isArray(obj.slots) || !obj.slots.length) throw new Error('В конфигурации отсутствуют часовые слоты.');
@@ -165,13 +189,13 @@ function regRemoveLocal(id) {
 }
 
 /* ---------- отрисовка блока выбора ---------- */
-/* Страница может относиться к одному виду практик: тогда в списке остаются
-   только практики этого вида (учебная / производственная). Вид берётся из
-   атрибута data-kind самого контейнера списка. */
+/* Страница относится к одному виду практик: в списке остаются только практики
+   этого вида (учебная / производственная). Вид берётся из атрибута data-kind
+   контейнера списка; если атрибута нет — область страницы (REG_SCOPE), чтобы
+   кабинет никогда не показал чужой вид даже при забытом data-kind. */
 function regKindFilter(containerId) {
-  const el = containerId
-    ? document.getElementById(containerId)
-    : document.querySelector('[data-kind="stud"],[data-kind="production"]');
+  const el = document.getElementById(containerId || REG_CONTAINER)
+    || document.querySelector('[data-kind="stud"],[data-kind="production"]');
   const kind = el && el.getAttribute('data-kind');
   return kind === 'stud' || kind === 'production' ? kind : '';
 }
@@ -185,7 +209,7 @@ function regRender(containerId) {
 
   if (!items.length) {
     box.innerHTML = '<p class="muted">' + (kind
-      ? 'В разделе «' + regKindLabel(kind) + '» практик пока нет. Загрузите файл практики (JSON), который выдал преподаватель.'
+      ? 'В разделе «' + regKindLabel(kind) + '» практик пока нет. Загрузите файл практики (JSON), который выдал преподаватель этого раздела.'
       : 'Практики ещё не опубликованы. Загрузите файл практики (JSON), который выдал преподаватель.') + '</p>';
     return;
   }
@@ -222,8 +246,9 @@ function regChoose(i) {
   location.reload();
 }
 
+/* Срез списка для кнопок: если контейнер не отрисован, берём вид области страницы. */
 function regRenderedItems() {
-  const kind = regKindFilter();
+  const kind = regKindFilter() || REG_SCOPE;
   return kind ? regAllOfKind(kind) : regAll();
 }
 
@@ -234,7 +259,7 @@ function regDelete(i) {
   const wasCurrent = regCurrentId() === item.id;
   regRemoveLocal(item.id);
   if (wasCurrent) { location.reload(); return; }
-  regRender('practiceChooser');
+  regRender(REG_CONTAINER);
 }
 
 /* Загрузка файла: добавляет практику в список и сразу делает её активной. */
@@ -289,7 +314,7 @@ function regUpdateHeader() {
 /* ---------- инициализация ---------- */
 regInit();
 regUpdateHeader();
-document.addEventListener('DOMContentLoaded', () => { regRender('practiceChooser'); regUpdateHeader(); });
+document.addEventListener('DOMContentLoaded', () => { regRender(REG_CONTAINER); regUpdateHeader(); });
 
 function regInit() {
   const id = regCurrentId();

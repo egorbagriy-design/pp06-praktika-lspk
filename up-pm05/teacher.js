@@ -36,11 +36,70 @@ function calendarUI(){const rows=getRows();$('calendar').innerHTML='<table><thea
 function detailUI(){if(model.assignments.length!==72){$('detail').innerHTML='<p class="muted">Распределение преподавателей ещё не выполнено. Сначала внесите все 72 часа и нажмите «Рассчитать распределение».</p>';return;}$('detail').innerHTML='<table><thead><tr><th>№ часа</th><th>Дата</th><th>Работа</th><th>Преподаватель</th></tr></thead><tbody>'+D.slots.map((s,i)=>`<tr><td>${i+1}</td><td>${s.date.slice(8)}.12.2026</td><td>${esc(D.topics[s.topic].title)}</td><td><select onchange="manual(${i},this.value)">${model.teachers.filter(t=>t.name.trim()).map(t=>`<option value="${esc(t.name)}" ${model.assignments[i]===t.name?'selected':''}>${esc(t.name)}</option>`).join('')}</select></td></tr>`).join('')+'</tbody></table>'}
 function manual(i,name){model.assignments[i]=name;model.approved=false;persist();stats();calendarUI();$('notice').innerHTML='Проверьте нагрузку после ручного изменения.'}
 function buildConfig(approved){return {type:'UPPM05_CONFIG',version:1,approved,issuedAt:new Date().toISOString(),title:D.title,practiceKind:(D.practiceKind==='production')?'production':'stud',group:'И2Б',days:D.days,topics:D.topics,slots:D.slots,teachers:model.teachers,assignments:model.assignments,lastDayOwner:model.assignments[D.slots.length-1]||null,grading:'2–5',note:'УП.ПМ.05 15–28 декабря 2026, 72 часа'}}
-function download(name,contents){const blob=new Blob([contents],{type:'application/json;charset=utf-8'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
+function download(name,contents,mime){const blob=new Blob([contents],{type:mime||'application/json;charset=utf-8'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
 /* Выгрузка JSON не меняет статус утверждения: если график уже собран и утверждён,
    повторное утверждение для простого экспорта файла не требуется. */
 function exportConfig(approved){if(approved){let c=check();if(!c.complete){$('notice').textContent='Нельзя утвердить: '+c.errors.join(' ');return}model.approved=true;persist();stats()}download(model.approved?'UPPM05_UTVERZHDENNYI_PLAN_2026.json':'UPPM05_CHERNOVIK_2026.json',JSON.stringify(buildConfig(model.approved),null,2));$('notice').textContent=model.approved?'Утверждённый файл скачан. Передайте его студентам для импорта в кабинет.':'Файл скачан как черновик. Студентам он тоже подходит: кабинет принимает график без утверждения.'}
-async function importConfig(file){if(!file)return;try{const obj=JSON.parse(await file.text());if(obj.type!=='UPPM05_CONFIG'||obj.version!==1||obj.slots?.length!==72)throw Error('Неверный формат конфигурации');model={...model,teachers:obj.teachers,assignments:obj.assignments,approved:!!obj.approved};persist();teachersUI();stats();calendarUI();detailUI();$('notice').textContent='Конфигурация загружена.'}catch(e){alert('Ошибка импорта: '+e.message)}}
+async function importConfig(file){if(!file)return;try{const obj=JSON.parse(await file.text());if(obj.type!=='UPPM05_CONFIG'||obj.version!==1||obj.slots?.length!==72)throw Error('Неверный формат конфигурации');model={...model,teachers:obj.teachers,assignments:obj.assignments,approved:!!obj.approved};persist();teachersUI();stats();calendarUI();detailUI();publishUI();$('notice').textContent='Конфигурация загружена.'}catch(e){alert('Ошибка импорта: '+e.message)}}
+
+/* ---------- Публикация практик для студенческой версии ---------- */
+/* Учебная практика публикуется в свой файл up-pm05/published.js рядом со
+   student.html этого раздела. Библиотека публикации общая для портала, но
+   кабинет показывает и выгружает только практики учебного вида — производственная
+   практика живёт в published.js корня сайта и сюда не попадает. */
+const PUB_KEY='pp06_publish_library_v1';
+const PUB_NL=String.fromCharCode(10);
+function pubKindOf(c){
+ const k=c&&c.practiceKind;
+ if(k==='stud'||k==='production')return k;
+ return (c&&(c.type==='UPPM05_CONFIG'||c.type==='UPPM05_SCHEDULE'))||/учебн/i.test(String((c||{}).title||''))?'stud':'production';
+}
+function practiceKindLabel(c){return pubKindOf(c)==='stud'?'учебная':'производственная'}
+function pubList(){try{const a=JSON.parse(localStorage.getItem(PUB_KEY));return Array.isArray(a)?a:[]}catch(e){return[]}}
+function pubListScope(){return pubList().filter(c=>pubKindOf(c)==='stud')}
+function pubSave(a){try{localStorage.setItem(PUB_KEY,JSON.stringify(a))}catch(e){$('notice').textContent='Не удалось сохранить библиотеку публикации: хранилище браузера переполнено.'}}
+function pubId(c){return [c.title||'',c.group||'',c.year||''].join('|')}
+/* Текущий график учебной практики в формате конфигурации ПМ.05. */
+function buildPublishConfig(){
+ const cfg=buildConfig(true);
+ cfg.practiceKind='stud';
+ cfg.totalHours=D.slots.length;
+ return cfg;
+}
+function publishCurrentPractice(showMessage){
+ const c=check();
+ if(!c.complete){if(showMessage!==false)$('notice').textContent='Нельзя опубликовать: '+c.errors.join(' ');return false}
+ const cfg=buildPublishConfig();
+ const arr=pubList().filter(x=>pubId(x)!==pubId(cfg));
+ arr.push(cfg);pubSave(arr);publishUI();
+ if(showMessage!==false)$('notice').innerHTML='<span class="ok">Практика «'+esc(cfg.title)+'» добавлена в список публикации раздела «Учебная практика». Скачайте published.js и положите его в up-pm05 рядом с student.html.</span>';
+ return true;
+}
+function publishedJsContent(){
+ const arr=pubListScope();
+ const head='/* published.js - опубликованные практики раздела "Учебная практика".';
+ return [head,
+  '   Создано '+new Date().toLocaleString('ru-RU')+' кабинетом преподавателя УП.ПМ.05.',
+  '   Положите этот файл в up-pm05 рядом с student.html. */',
+  'window.PP06_PUBLISHED_STUD = '+JSON.stringify(arr,null,2)+';'
+ ].join(PUB_NL)+PUB_NL;
+}
+function downloadPublishedJs(){
+ const arr=pubListScope();
+ if(!arr.length){$('notice').textContent='Список публикации пуст. Нажмите «Опубликовать текущий график».';return}
+ download('published.js',publishedJsContent(),'application/javascript;charset=utf-8');
+ $('notice').innerHTML='<span class="ok">published.js скачан ('+arr.length+' практик раздела «Учебная практика»). Положите его в up-pm05 рядом с student.html.</span>';
+}
+function publishRemove(i){const c=pubListScope()[i];if(!c)return;pubSave(pubList().filter(x=>pubId(x)!==pubId(c)));publishUI()}
+function publishDownloadOne(i){const c=pubListScope()[i];if(c)download((c.title||'praktika').replace(/[^\p{L}\p{N}]+/gu,'_')+'_'+(c.group||'').replace(/[^\p{L}\p{N}]+/gu,'_')+'.json',JSON.stringify(c,null,2))}
+function publishUI(){
+ const box=$('publishedList');if(!box)return;
+ const arr=pubListScope(),other=pubList().length-arr.length;
+ const note=other?'<p class="muted">Ещё '+other+' практик(и) производственного вида — они публикуются из кабинета преподавателя раздела «Производственная практика».</p>':'';
+ if(!arr.length){box.innerHTML='<p class="muted">В разделе «Учебная практика» опубликованных практик пока нет. Рассчитайте распределение и нажмите «Опубликовать текущий график».</p>'+note;return}
+ box.innerHTML='<table><thead><tr><th>Название практики</th><th>Вид</th><th>Группа</th><th>Год</th><th>Часов</th><th>Статус</th><th>Действия</th></tr></thead><tbody>'+arr.map((c,i)=>`<tr><td>${esc(c.title||'')}</td><td>${practiceKindLabel(c)}</td><td>${esc(c.group||'')}</td><td>${esc(c.year||'')}</td><td>${c.totalHours||D.slots.length}</td><td>${c.approved?'<span class="ok">утверждена</span>':'<span class="danger">черновик</span>'}</td><td><button class="alt" onclick="publishDownloadOne(${i})">Скачать JSON</button><button class="alt" onclick="publishRemove(${i})">Убрать</button></td></tr>`).join('')+'</tbody></table>'+note;
+}
+
 function datestr(s){return s.split('-').reverse().join('.')}
 function printSection(which){let out='';if(which==='calendar')out='<h2>КАЛЕНДАРНЫЙ ГРАФИК УЧЕБНОЙ ПРАКТИКИ</h2><p>ПМ.05 · И2Б · 15–28.12.2026 · 72 часа</p>'+ $('calendar').innerHTML;
 if(which==='timesheet'){
@@ -50,4 +109,4 @@ if(which==='timesheet'){
 }
 if(which==='themes'){let rs=D.topics.map((t,i)=>{let ss=D.slots.filter(s=>s.topic===i);let segments=[];for(let s of ss){let last=segments.at(-1);if(last&&last.date===s.date)last.hours++;else segments.push({date:s.date,hours:1})}let names=[...new Set(ss.map(s=>model.assignments[D.slots.indexOf(s)]||'не назначен'))];return `<tr><td>${i+1}</td><td>${esc(t.title)}</td><td>${t.hours}</td><td>${segments.map(s=>datestr(s.date)+' ('+s.hours+')').join('<br>')}</td><td>${names.map(esc).join(', ')}</td></tr>`});out='<h2>ТЕМАТИЧЕСКИЙ ПЛАН УП.ПМ.05</h2><p>Группа И2Б · декабрь 2026 · всего 72 часа</p><table><tr><th>№</th><th>Вид работ</th><th>Часы</th><th>Даты</th><th>Преподаватели</th></tr>'+rs.join('')+'</table>'}
 $('printArea').innerHTML='<section class="box paper uppm05-onepage uppm05-'+which+'">'+out+'</section>';$('printArea').classList.remove('hidden');document.querySelectorAll('main>.box').forEach(e=>e.classList.add('hidden'));$('printArea').classList.remove('hidden');window.print();document.querySelectorAll('main>.box').forEach(e=>e.classList.remove('hidden'));$('printArea').classList.add('hidden');}
-teachersUI();stats();calendarUI();detailUI();
+teachersUI();stats();calendarUI();detailUI();publishUI();

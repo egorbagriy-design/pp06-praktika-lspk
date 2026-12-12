@@ -4,13 +4,23 @@
    После этого «Опубликовать на GitHub» обновляет published.js в репозитории,
    а студенты получают практики обычным обновлением страницы.
 
+   У каждого раздела портала свой файл публикации: кабинет производственной
+   практики пишет published.js в корень сайта, кабинет учебной — up-pm05/published.js.
+   Поэтому практики расходятся по разделам и не перезаписывают друг друга.
+
    ВНИМАНИЕ: токен хранится только в localStorage этого браузера и никуда,
    кроме api.github.com, не отправляется. Используйте fine-grained токен
    с правом Contents: Read and write только для этого репозитория. */
 
 const GH_KEY = 'pp06_github_v1';
 const GH_API = 'https://api.github.com';
-const GH_FILE = 'published.js';
+
+/* Область публикации задаёт страница кабинета: production — корень сайта,
+   stud — папка up-pm05. */
+function ghScope() { return window.PP06_GH_SCOPE === 'stud' ? 'stud' : 'production'; }
+function ghFile() { return ghScope() === 'stud' ? 'up-pm05/published.js' : 'published.js'; }
+function ghVarName() { return ghScope() === 'stud' ? 'PP06_PUBLISHED_STUD' : 'PP06_PUBLISHED'; }
+function ghTypes() { return ghScope() === 'stud' ? ['UPPM05_CONFIG', 'UPPM05_SCHEDULE'] : ['PP06_CONFIG', 'PP06_SCHEDULE']; }
 
 function ghCfg() {
   try {
@@ -41,10 +51,10 @@ function ghHeaders(c) {
 }
 
 function ghUrl(c, extra) {
-  return `${GH_API}/repos/${encodeURIComponent(c.owner)}/${encodeURIComponent(c.repo)}/contents/${GH_FILE}${extra || ''}`;
+  return `${GH_API}/repos/${encodeURIComponent(c.owner)}/${encodeURIComponent(c.repo)}/contents/${ghFile()}${extra || ''}`;
 }
 
-/* Читает published.js из репозитория: возвращает {sha, list} или {sha:null, list:[]}. */
+/* Читает published.js своего раздела: возвращает {sha, list} или {sha:null, list:[]}. */
 async function ghRead(c) {
   const res = await fetch(ghUrl(c), { headers: ghHeaders(c) });
   if (res.status === 404) return { sha: null, list: [] };
@@ -57,11 +67,12 @@ async function ghRead(c) {
   const text = decodeURIComponent(escape(atob(data.content.replace(/\n/g, ''))));
   const start = text.indexOf('[');
   const end = text.lastIndexOf(']');
-  if (start < 0 || end < 0) throw new Error('published.js в репозитории повреждён: не найден массив практик.');
+  if (start < 0 || end < 0) throw new Error(ghFile() + ' в репозитории повреждён: не найден массив практик.');
   let list;
   try { list = JSON.parse(text.slice(start, end + 1)); }
-  catch (e) { throw new Error('published.js в репозитории содержит некорректный JSON: ' + e.message); }
-  return { sha: data.sha, list: Array.isArray(list) ? list.filter(x => x && x.type === 'PP06_CONFIG') : [] };
+  catch (e) { throw new Error(ghFile() + ' в репозитории содержит некорректный JSON: ' + e.message); }
+  const types = ghTypes();
+  return { sha: data.sha, list: Array.isArray(list) ? list.filter(x => x && types.includes(x.type)) : [] };
 }
 
 /* Проверяет токен и доступ к репозиторию. */
@@ -109,11 +120,12 @@ function ghForget() {
   ghUI();
 }
 
-/* Главная операция: слить локальную библиотеку с репозиторием и записать результат. */
+/* Главная операция: слить локальную библиотеку с репозиторием и записать результат.
+   Работаем только с практиками своего вида: файл другого раздела не трогаем. */
 async function ghPush() {
   const c = ghCfg();
   if (!ghReady(c)) { ghStatus('Сначала сохраните настройки и нажмите «Проверить доступ».', false); return; }
-  const local = pubList();
+  const local = pubListScope();
   if (!local.length) { ghStatus('Библиотека публикации пуста. Сначала опубликуйте график.', false); return; }
   ghStatus('Читаю состояние репозитория…');
   try {
@@ -126,12 +138,12 @@ async function ghPush() {
     const replaced = local.filter(l => remote.list.some(r => pubId(r) === pubId(l)));
     const final = merged.concat(local);
     const payload = {
-      message: `Практики: ${final.length} (${added.length} новых, ${replaced.length} обновлено) — ${new Date().toLocaleString('ru-RU')}`,
+      message: `Практики (${ghScope() === 'stud' ? 'учебные' : 'производственные'}): ${final.length} (${added.length} новых, ${replaced.length} обновлено) — ${new Date().toLocaleString('ru-RU')}`,
       content: btoa(unescape(encodeURIComponent(publishedJsContentFor(final)))),
       sha: remote.sha
     };
     if (!payload.sha) delete payload.sha;
-    ghStatus(`Записываю ${final.length} практик…`);
+    ghStatus(`Записываю ${final.length} практик в ${ghFile()}…`);
     const res = await fetch(ghUrl(c), { method: 'PUT', headers: ghHeaders(c), body: JSON.stringify(payload) });
     const body = await res.json().catch(() => ({}));
     if (res.status === 409) {
@@ -140,31 +152,32 @@ async function ghPush() {
     }
     if (!res.ok) throw new Error(`GitHub вернул ${res.status}: ${body.message || 'нет описания'}`);
     const c2 = ghCfg(); c2.updated = new Date().toLocaleString('ru-RU'); ghSave(c2);
-    ghStatus(`Опубликовано. В репозитории ${final.length} практик (${before} было). Студенты увидят их после обновления страницы.`, true);
+    ghStatus(`Опубликовано в ${ghFile()}. В разделе ${final.length} практик (${before} было). Студенты увидят их после обновления страницы.`, true);
     ghUI();
   } catch (e) { ghStatus('Ошибка публикации: ' + e.message, false); }
 }
 
-/* Содержимое published.js для произвольного списка (общий формат с publishedJsContent). */
+/* Содержимое published.js раздела для произвольного списка. */
 function publishedJsContentFor(arr) {
-  return '/* published.js — опубликованные практики.\n   Создано ' + new Date().toLocaleString('ru-RU') + ' кабинетом преподавателя.\n   Положите этот файл в папку студенческой версии рядом со student.html и course.html. */\nwindow.PP06_PUBLISHED = ' + JSON.stringify(arr, null, 2) + ';\n';
+  const stud = ghScope() === 'stud';
+  return '/* published.js — опубликованные практики раздела «' + (stud ? 'Учебная практика' : 'Производственная практика') + '».\n   Создано ' + new Date().toLocaleString('ru-RU') + ' кабинетом преподавателя.\n   Файл раздела: ' + ghFile() + '. */\nwindow.' + ghVarName() + ' = ' + JSON.stringify(arr, null, 2) + ';\n';
 }
 
 /* Загружает практики из репозитория в локальную библиотеку преподавателя. */
 async function ghPull() {
   const c = ghCfg();
   if (!ghReady(c)) { ghStatus('Сначала сохраните настройки и нажмите «Проверить доступ».', false); return; }
-  ghStatus('Читаю published.js из репозитория…');
+  ghStatus('Читаю ' + ghFile() + ' из репозитория…');
   try {
     const remote = await ghRead(c);
-    if (!remote.list.length) { ghStatus('В репозитории пока нет опубликованных практик.', false); return; }
-    const local = pubList();
+    if (!remote.list.length) { ghStatus('В репозитории пока нет опубликованных практик этого раздела.', false); return; }
+    const local = pubListScope();
     const add = remote.list.filter(r => !local.some(l => pubId(l) === pubId(r)));
     const next = local.concat(add);
     pubSave(next);
     publishUI();
     const c2 = ghCfg(); c2.updated = new Date().toLocaleString('ru-RU'); ghSave(c2);
-    ghStatus(`Загружено из репозитория: ${remote.list.length} практик, новых для вас ${add.length}.`, true);
+    ghStatus(`Загружено из ${ghFile()}: ${remote.list.length} практик, новых для вас ${add.length}.`, true);
     ghUI();
   } catch (e) { ghStatus('Ошибка загрузки: ' + e.message, false); }
 }
@@ -173,22 +186,25 @@ function ghLinks() {
   const c = ghCfg();
   if (!c.owner || !c.repo) return '';
   const base = `https://${c.owner}.github.io/${c.repo}`;
+  const stud = ghScope() === 'stud';
   return `<div class="gh-links"><p class="muted">Ссылки для рассылки:</p>
   <ul><li><b>Хаб:</b> <code>${ghEsc(base)}/</code></li>
-  <li><b>Преподавателям:</b> <code>${ghEsc(base)}/teacher.html</code></li>
-  <li><b>Студентам:</b> <code>${ghEsc(base)}/student.html</code></li></ul></div>`;
+  <li><b>Преподавателям:</b> <code>${ghEsc(base)}/${stud ? 'up-pm05/teacher.html' : 'teacher.html'}</code></li>
+  <li><b>Студентам:</b> <code>${ghEsc(base)}/${stud ? 'up-pm05/student.html' : 'student.html'}</code></li></ul></div>`;
 }
 
 function ghUI() {
   const box = document.getElementById('ghPanel');
   if (!box) return;
   const c = ghCfg();
+  const stud = ghScope() === 'stud';
+  const fileNote = `<p class="muted">Раздел: <b>${stud ? 'Учебная практика' : 'Производственная практика'}</b> · файл публикации <code>${ghEsc(ghFile())}</code>.</p>`;
   if (!ghReady(c)) {
-    box.innerHTML = `<p class="muted">Для публикации на GitHub укажите токен с правом записи в репозиторий, владельца и имя репозитория. Токен сохраняется только в этом браузере.</p>`;
+    box.innerHTML = fileNote + `<p class="muted">Для публикации на GitHub укажите токен с правом записи в репозиторий, владельца и имя репозитория. Токен сохраняется только в этом браузере.</p>`;
     return;
   }
   const masked = c.token.length > 8 ? c.token.slice(0, 4) + '•'.repeat(Math.min(32, c.token.length - 8)) + c.token.slice(-4) : '••••';
-  box.innerHTML = `<p class="muted">Репозиторий: <b>${ghEsc(c.owner)}/${ghEsc(c.repo)}</b> · токен <code>${ghEsc(masked)}</code>${c.updated ? ' · последняя синхронизация ' + ghEsc(c.updated) : ''}</p>
+  box.innerHTML = fileNote + `<p class="muted">Репозиторий: <b>${ghEsc(c.owner)}/${ghEsc(c.repo)}</b> · токен <code>${ghEsc(masked)}</code>${c.updated ? ' · последняя синхронизация ' + ghEsc(c.updated) : ''}</p>
   <div class="toolbar"><button onclick="ghTest()">Проверить доступ</button>
   <button class="primary" onclick="ghPush()">Опубликовать на GitHub</button>
   <button class="alt" onclick="ghPull()">Загрузить с GitHub</button>
