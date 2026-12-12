@@ -35,6 +35,20 @@ function regPublished() {
 
 function regId(c) { return [c.title || '', c.group || '', c.year || ''].join('|'); }
 
+/* Вид практики задаёт преподаватель в своём кабинете. Читаем practiceKind из
+   графика, а если он не заполнен — определяем по названию. */
+function regKindOf(c) {
+  if (!c) return 'production';
+  if (c.practiceKind === 'stud' || c.practiceKind === 'production') return c.practiceKind;
+  return /учебн/i.test(String(c.title || '')) ? 'stud' : 'production';
+}
+function regKindLabel(kind) { return kind === 'stud' ? 'Учебная практика' : 'Производственная практика'; }
+
+/* Практики одного вида: список реестра фильтруется по виду практики. */
+function regAllOfKind(kind) {
+  return regAll().filter(x => x.practiceKind === (kind === 'stud' ? 'stud' : 'production'));
+}
+
 /* Единый список: опубликованные практики + добавленные вручную. */
 function regAll() {
   const wrap = (c, origin) => ({
@@ -45,6 +59,7 @@ function regAll() {
     year: c.year || '',
     totalHours: c.totalHours || (c.slots ? c.slots.length : 0),
     approved: !!c.approved,
+    practiceKind: regKindOf(c),
     origin
   });
   const published = regPublished().map(c => wrap(c, 'published'));
@@ -70,7 +85,9 @@ function regApplyToData(c) {
   if (c.year) PP06_DATA.year = c.year;
   if (c.specialty) PP06_DATA.specialty = c.specialty;
   if (Array.isArray(c.competencies)) PP06_DATA.competencies = c.competencies;
-  if (c.practiceKind) PP06_DATA.practiceKind = c.practiceKind;
+  /* Вид практики всегда приводим к коду: у старых файлов practiceKind может
+     отсутствовать, тогда кабинет студента остался бы на прежнем виде. */
+  PP06_DATA.practiceKind = regKindOf(c);
   if (Array.isArray(c.days)) PP06_DATA.days = c.days;
   if (Array.isArray(c.topics)) PP06_DATA.topics = c.topics;
   if (Array.isArray(c.slots)) PP06_DATA.slots = c.slots;
@@ -148,14 +165,28 @@ function regRemoveLocal(id) {
 }
 
 /* ---------- отрисовка блока выбора ---------- */
+/* Страница может относиться к одному виду практик: тогда в списке остаются
+   только практики этого вида (учебная / производственная). Вид берётся из
+   атрибута data-kind самого контейнера списка. */
+function regKindFilter(containerId) {
+  const el = containerId
+    ? document.getElementById(containerId)
+    : document.querySelector('[data-kind="stud"],[data-kind="production"]');
+  const kind = el && el.getAttribute('data-kind');
+  return kind === 'stud' || kind === 'production' ? kind : '';
+}
+
 function regRender(containerId) {
   const box = document.getElementById(containerId);
   if (!box) return;
-  const items = regAll();
+  const kind = regKindFilter(containerId);
+  const items = kind ? regAllOfKind(kind) : regAll();
   const current = regCurrentId();
 
   if (!items.length) {
-    box.innerHTML = '<p class="muted">Практики ещё не опубликованы. Загрузите файл практики (JSON), который выдал преподаватель.</p>';
+    box.innerHTML = '<p class="muted">' + (kind
+      ? 'В разделе «' + regKindLabel(kind) + '» практик пока нет. Загрузите файл практики (JSON), который выдал преподаватель.'
+      : 'Практики ещё не опубликованы. Загрузите файл практики (JSON), который выдал преподаватель.') + '</p>';
     return;
   }
 
@@ -164,10 +195,11 @@ function regRender(containerId) {
     const badge = item.approved
       ? '<span class="pr-badge pr-approved">утверждена</span>'
       : '<span class="pr-badge pr-draft">черновик</span>';
+    const kindBadge = kind ? '' : `<span class="pr-badge pr-kind">${regEsc(regKindLabel(item.practiceKind))}</span>`;
     const origin = item.origin === 'published' ? 'из комплекта' : 'загружена вручную';
     return `<div class="pr-item${active ? ' pr-active' : ''}">
       <div class="pr-main">
-        <div class="pr-title">${regEsc(item.title)} ${badge}</div>
+        <div class="pr-title">${regEsc(item.title)} ${badge}${kindBadge}</div>
         <div class="pr-sub">Группа: ${regEsc(item.group)} · ${regEsc(item.year)} · ${item.totalHours} ч · ${origin}</div>
       </div>
       <div class="pr-actions">
@@ -182,15 +214,21 @@ function regRender(containerId) {
   }).join('') + '</div>';
 }
 
+/* regChoose и regDelete работают с тем же срезом списка, что и regRender. */
 function regChoose(i) {
-  const item = regAll()[i];
+  const item = regRenderedItems()[i];
   if (!item) { alert('Практика не найдена. Обновите страницу.'); return; }
   regActivate(item.id);
   location.reload();
 }
 
+function regRenderedItems() {
+  const kind = regKindFilter();
+  return kind ? regAllOfKind(kind) : regAll();
+}
+
 function regDelete(i) {
-  const item = regAll()[i];
+  const item = regRenderedItems()[i];
   if (!item || item.origin !== 'local') return;
   if (!confirm('Удалить практику «' + item.title + '» из списка?')) return;
   const wasCurrent = regCurrentId() === item.id;

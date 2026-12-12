@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Универсальный конфигуратор производственной практики</title>
-<link rel="stylesheet" href="style.css?v=20261209e">
+<link rel="stylesheet" href="style.css?v=20261209f">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 </head>
@@ -25,11 +25,18 @@
 <header>
   <h1>Универсальный конфигуратор практики</h1>
   <p>Импортируйте график любой практики и рассчитайте тематический план и нагрузку преподавателей</p>
-<nav class="pp06-header-nav no-print"><a class="pp06-nav-secondary pp06-nav-portal" href="index.html">← Все практики</a></nav></header>
+<nav class="pp06-header-nav no-print"><a class="pp06-nav-secondary pp06-nav-portal" href="production/index.html">← Все практики</a></nav></header>
 <main>
 <section class="box no-print">
   <h2>1. Исходный график практики</h2>
   <p class="muted">Загрузите исходный график в DOCX, PDF, XLSX, CSV, TSV, TXT или JSON. Данные будут извлечены в таблицу, которую можно проверить и скорректировать до расчёта. Старый формат DOC предварительно сохраните как DOCX. Для чтения PDF и XLSX требуется подключение к интернету; DOCX и CSV можно обрабатывать локально.</p>
+  <h3>Вид практики</h3>
+  <p class="muted">Укажите вид практики до публикации: от него зависят заголовки всех документов (календарный график, тематический план, ведомость, табель) и раздел портала, где практика появится у студентов — «Учебная практика» или «Производственная практика».</p>
+  <div class="toolbar" role="group" aria-label="Вид практики">
+    <button id="btnKindProduction" aria-pressed="false" onclick="setPracticeKind('production')">Производственная практика</button>
+    <button id="btnKindStud" aria-pressed="false" onclick="setPracticeKind('stud')">Учебная практика</button>
+  </div>
+  <p class="muted" id="practiceKindNote"></p>
   <div class="row">
     <div class="field"><label>Файл графика</label><input id="scheduleFile" type="file" accept=".docx,.pdf,.xlsx,.xls,.csv,.tsv,.txt,.json" onchange="handleScheduleFile(this.files[0])"></div>
     <div class="field"><label>Название практики / программы</label><input id="scheduleTitle" placeholder="Например: Производственная практика по ПМ.06" oninput="syncMetaFields()"></div>
@@ -246,8 +253,8 @@
 </section>
 </div>
 
-<script src="pp-data.js?v=20261209e"></script>
-<script src="teacher-auth.js?v=20261209e"></script>
-<script src="teacher.js?v=20261209e"></script>
-<script src="github-publish.js?v=20261209e"></script>
+<script src="pp-data.js?v=20261209f"></script>
+<script src="teacher-auth.js?v=20261209f"></script>
+<script src="teacher.js?v=20261209f"></script>
+<script src="github-publish.js?v=20261209f"></script>
 </body></html>

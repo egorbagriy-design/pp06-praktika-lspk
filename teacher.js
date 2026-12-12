@@ -2,7 +2,7 @@ const BASE=PP06_DATA, STORAGE='pp06_teacher_global_v2';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const clone=x=>JSON.parse(JSON.stringify(x));
-let schedule={title:BASE.title,group:BASE.group,year:BASE.year,days:clone(BASE.days),topics:clone(BASE.topics),slots:clone(BASE.slots),source:BASE.source||'Встроенный график ПМ.06'};
+let schedule={title:BASE.title,group:BASE.group,year:BASE.year,practiceKind:BASE.practiceKind||'',days:clone(BASE.days),topics:clone(BASE.topics),slots:clone(BASE.slots),source:BASE.source||'Встроенный график ПМ.06'};
 let model={teachers:[{name:'Багрий Е.Н.',hours:32,maxPerDay:6},{name:'',hours:0,maxPerDay:6},{name:'',hours:0,maxPerDay:6}],assignments:[],method:'balanced',examOwner:'auto',approved:false,dailyMin:6,dailyMax:8,workDays:'5',strictDayHours:true,students:[],attendance:{},grades:{},orgSupervisor:'',collegeSupervisor:'',semesterSplit:false,semesterFrom:'',semesterTo:'',semesterBackup:null};
 let importedTables=[],importedFileName='',importedRows=[],assignmentRepairNotice='';
 try{
@@ -1152,7 +1152,12 @@ function publishUI(){
  const box=$('publishedList');if(!box)return;
  const arr=pubList();
  if(!arr.length){box.innerHTML='<p class="muted">Опубликованных практик пока нет. Настройте график и нажмите «Опубликовать текущий график».</p>';return}
- box.innerHTML='<table><thead><tr><th>Название практики</th><th>Группа</th><th>Год</th><th>Часов</th><th>Статус</th><th>Действия</th></tr></thead><tbody>'+arr.map((c,i)=>`<tr><td>${esc(c.title||'')}</td><td>${esc(c.group||'')}</td><td>${esc(c.year||'')}</td><td>${c.totalHours||0}</td><td>${c.approved?'<span class="ok">утверждена</span>':'<span class="danger">черновик</span>'}</td><td><button class="alt" onclick="publishDownloadOne(${i})">Скачать JSON</button><button class="alt" onclick="publishRemove(${i})">Убрать</button></td></tr>`).join('')+'</tbody></table>';
+ box.innerHTML='<table><thead><tr><th>Название практики</th><th>Вид</th><th>Группа</th><th>Год</th><th>Часов</th><th>Статус</th><th>Действия</th></tr></thead><tbody>'+arr.map((c,i)=>`<tr><td>${esc(c.title||'')}</td><td>${practiceKindLabel(c)}</td><td>${esc(c.group||'')}</td><td>${esc(c.year||'')}</td><td>${c.totalHours||0}</td><td>${c.approved?'<span class="ok">утверждена</span>':'<span class="danger">черновик</span>'}</td><td><button class="alt" onclick="publishDownloadOne(${i})">Скачать JSON</button><button class="alt" onclick="publishRemove(${i})">Убрать</button></td></tr>`).join('')+'</tbody></table>';
+}
+/* Вид практики из опубликованного графика: по practiceKind, иначе по названию. */
+function practiceKindLabel(c){
+ const code=c&&c.practiceKind==='stud'?'stud':c&&c.practiceKind==='production'?'production':(/учебн/i.test(String((c||{}).title||''))?'stud':'production');
+ return code==='stud'?'учебная':'производственная';
 }
 
 async function importConfig(file){if(!file)return;try{if(!releaseSplitForNewSchedule())return;const obj=JSON.parse(await file.text());if(obj.type!=='PP06_CONFIG'||obj.version!==1||!Array.isArray(obj.slots)||!Array.isArray(obj.days)||!Array.isArray(obj.topics))throw Error('Неверный формат конфигурации');schedule={title:obj.title||BASE.title,group:obj.group||BASE.group,year:obj.year||BASE.year,practiceKind:obj.practiceKind==='stud'?'stud':obj.practiceKind==='production'?'production':(/учебн/i.test(String(obj.title||''))?'stud':'production'),days:obj.days,topics:obj.topics,slots:obj.slots,source:obj.source||'Импортированный JSON'};model={...model,teachers:(obj.teachers||model.teachers).map(t=>({...t,maxPerDay:Number(t.maxPerDay)||6})),assignments:obj.assignments||[],approved:!!obj.approved};assignmentRepairNotice='';persist();initUI();$('notice').textContent='Конфигурация загружена.'}catch(e){alert('Ошибка импорта: '+e.message)}}
@@ -1466,7 +1471,7 @@ function applyImportedSchedule(){
  teachersUI();stats();calendarUI();themeUI();detailUI();
  const entered=enteredBefore;if(entered&&entered!==slots.length)$('importStatus').innerHTML+=`<p class="danger">Внимание: введённый общий объём ${entered} ч не совпадает с извлечёнными ${slots.length} ч. Используется сумма строк графика.</p>`;
 }
-function restoreDefaultSchedule(){if(!releaseSplitForNewSchedule())return;schedule={title:BASE.title,group:BASE.group,year:BASE.year,days:clone(BASE.days),topics:clone(BASE.topics),slots:clone(BASE.slots),source:BASE.source||'Встроенный график ПМ.06'};model.assignments=[];model.approved=false;persist();fillMetaInputs();fillMetadata();teachersUI();stats();calendarUI();themeUI();detailUI();studentsUI();syncSemesterUI();$('importStatus').textContent='Восстановлен встроенный график ПМ.06.'}
+function restoreDefaultSchedule(){if(!releaseSplitForNewSchedule())return;schedule={title:BASE.title,group:BASE.group,year:BASE.year,practiceKind:BASE.practiceKind||practiceKindCode(),days:clone(BASE.days),topics:clone(BASE.topics),slots:clone(BASE.slots),source:BASE.source||'Встроенный график ПМ.06'};model.assignments=[];model.approved=false;persist();fillMetaInputs();fillMetadata();teachersUI();stats();calendarUI();themeUI();detailUI();studentsUI();renderPracticeKindUi();syncSemesterUI();$('importStatus').textContent='Восстановлен встроенный график ПМ.06.'}
 /* ===== Готовый график в JSON: выгрузить → сохранить → подгрузить обратно =====
    Это не конфигурация для студента, а рабочая копия графика: дни, темы, слоты,
    список преподавателей и назначения. При загрузке ничего не пересчитывается —
@@ -1965,7 +1970,31 @@ function summaryUI(){
  host.textContent=`Студентов: ${roster.length} · Дней: ${days} · Тем: ${topics}. Посещаемость заполнена на ${filled} из ${roster.length*days}, ведомость — на ${gFilled} из ${roster.length*topics}.`;
 }
 function sheetHeader(){return `<h2>УЧЁТ ПРОХОЖДЕНИЯ ${practiceKindWord().toUpperCase()} ПРАКТИКИ</h2><p>${esc(schedule.title)} · ${esc(schedule.group)} · ${datesLabel()} · ${totalHours()} часов</p>`}
-function practiceKindWord(){return /учебн/i.test(schedule.title||'')?'учебной':'производственной'}
+function practiceKindWord(){return practiceKindCode()==='stud'?'учебной':'производственной'}
+/* Явный выбор вида практики в кабинете: название — источник истины для документов
+   и для раздела портала, где практика покажется студенту. Название практики не
+   переписываем: преподаватель мог назвать её произвольно (например, «ПМ.06 …»). */
+const PRACTICE_KIND_BTN={production:'btnKindProduction',stud:'btnKindStud'};
+function setPracticeKind(kind){
+ syncMetaFields();
+ const next=kind==='stud'?'stud':'production';
+ if(schedule.practiceKind===next)return;
+ schedule.practiceKind=next;
+ invalidate();persist();fillMetaInputs();renderPracticeKindUi();
+ $('notice').innerHTML='<span class="ok">Вид практики: '+esc(practiceKindWord())+'. Заголовки документов обновлены, практика попадёт в раздел «'+(next==='stud'?'Учебная практика':'Производственная практика')+'».</span>';
+}
+function renderPracticeKindUi(){
+ const code=practiceKindCode();
+ for(const [k,id] of Object.entries(PRACTICE_KIND_BTN)){
+  const el=$(id);if(!el)continue;
+  const active=k===code;
+  el.className=active?'':'alt';
+  el.disabled=false;
+  el.setAttribute('aria-pressed',active?'true':'false');
+ }
+ const note=$('practiceKindNote');
+ if(note)note.textContent='Сейчас выбрана '+(code==='stud'?'учебная':'производственная')+' практика. Вид уходит в опубликованный график (practiceKind) и в заголовки всех документов.';
+}
 /* Код вида практики для файлов: студентский кабинет по нему подбирает комплект
    документов, поэтому поле надёжнее, чем разбор названия. */
 function practiceKindCode(){if(schedule.practiceKind==='stud'||schedule.practiceKind==='production')return schedule.practiceKind;return /учебн/i.test(schedule.title||'')?'stud':'production'}
@@ -2504,7 +2533,7 @@ function initUI(){
  repairStaleAssignments();
  fillMetaInputs();fillMetadata();
  syncLoadLimits();syncSemesterUI();
- $('method').value=model.method||'balanced';teachersUI();stats();calendarUI();themeUI();detailUI();publishUI();studentsUI();
+ $('method').value=model.method||'balanced';teachersUI();stats();calendarUI();themeUI();detailUI();publishUI();studentsUI();renderPracticeKindUi();
  $('importStatus').textContent='Текущий источник: '+(schedule.source||'встроенный график')+'.';
 }
 initUI();
