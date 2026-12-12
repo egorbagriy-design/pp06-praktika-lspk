@@ -234,28 +234,44 @@ function setPracticeTypeAuto(){
  localStorage.setItem(KEY,JSON.stringify(st));
  refreshPracticeTypeUi();
 }
+/* Кнопки вида практики есть в двух местах: в разделе «Мой профиль» (сразу под
+   загрузкой графика) и в разделе документов. Обе наборы обслуживает один код. */
+const PRACTICE_TYPE_PROD=['btnTypeProduction','btnTypeProductionTop'];
+const PRACTICE_TYPE_STUD=['btnTypeStud','btnTypeStudTop'];
+const PRACTICE_TYPE_AUTO=['btnTypeAuto','btnTypeAutoTop'];
+const PRACTICE_TYPE_NOTE_IDS=['practiceTypeNote','practiceTypeNoteTop'];
 function renderDocButtons(){
+ const isStud=practiceType()==='stud';
+ /* Обе кнопки всегда нажимаемы: график даёт лишь значение по умолчанию, а студент
+    вправе оформить комплект любого вида. Выбранный вид подсвечен. */
+ for(const [ids,active] of [[PRACTICE_TYPE_PROD,!isStud],[PRACTICE_TYPE_STUD,isStud]]){
+  for(const id of ids){
+   const el=$(id);if(!el)continue;
+   el.className=active?'':'alt';
+   el.disabled=false;
+   el.setAttribute('aria-pressed',active?'true':'false');
+  }
+ }
+ const fromSchedule=PP06_DATA.customSchedule&&schedulePracticeType();
+ const autoLabel='Как в графике ('+(fromSchedule==='stud'?'учебная':'производственная')+')';
+ for(const id of PRACTICE_TYPE_AUTO){
+  const el=$(id);if(!el)continue;
+  el.hidden=!fromSchedule;
+  el.disabled=!fromSchedule||!st.practiceTypeManual;
+  el.textContent=autoLabel;
+ }
+ const noteText=st.practiceTypeManual&&fromSchedule
+  ?'Вид практики выбран вручную: '+practiceKind()+' практика. График задавал «'+(fromSchedule==='stud'?'учебную':'производственную')+'» — нажмите «Как в графике», чтобы вернуться.'
+  :'Вид практики: '+practiceKind()+' практика'+(fromSchedule?' (определён графиком, можно изменить)':'')+'. Комплект документов и заголовки соответствуют выбранному виду.';
+ for(const id of PRACTICE_TYPE_NOTE_IDS){
+  const el=$(id);if(!el)continue;
+  el.hidden=false;
+  el.textContent=noteText;
+ }
  const box=$('docButtons');if(!box)return;
  const docs=getDocList();
  box.innerHTML=docs.map(([type,label])=>`<button onclick="printDoc('${type}')">${esc(label)}</button>`).join('')
   +'<button class="alt" onclick="printDoc(\'workSchedule\')">Отдельно: график практики</button>';
- const bp=$('btnTypeProduction'),bs=$('btnTypeStud');
- const isStud=practiceType()==='stud';
- /* Заблокирована кнопка уже выбранного вида, вторая остаётся рабочей. */
- if(bp){bp.className=isStud?'alt':'';bp.disabled=!isStud;}
- if(bs){bs.className=isStud?'':'alt';bs.disabled=isStud;}
- /* Выбор всегда доступен: график даёт лишь значение по умолчанию, а студент
-    вправе оформить комплект другого вида практики. */
- const fromSchedule=PP06_DATA.customSchedule&&schedulePracticeType();
- const autoBtn=$('btnTypeAuto');
- if(autoBtn){autoBtn.hidden=!fromSchedule;autoBtn.disabled=!fromSchedule||!st.practiceTypeManual;autoBtn.textContent='Как в графике ('+(fromSchedule==='stud'?'учебная':'производственная')+')';}
- const note=$('practiceTypeNote');
- if(note){
-  note.hidden=false;
-  note.textContent=st.practiceTypeManual&&fromSchedule
-   ?'Вид практики выбран вручную: '+practiceKind()+' практика. График задавал «'+(fromSchedule==='stud'?'учебную':'производственную')+'» — нажмите «Как в графике», чтобы вернуться.'
-   :'Вид практики: '+practiceKind()+' практика'+(fromSchedule?' (определён графиком, можно изменить)':'')+'. Комплект документов и заголовки соответствуют выбранному виду.';
- }
 }
 function previewDocument(type){showPreview([type]);}
 function previewAll(){showPreview(getDocList().map(p=>p[0]));}
