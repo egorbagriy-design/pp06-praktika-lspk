@@ -61,11 +61,21 @@ p{color:#555;font-size:15px;line-height:1.5}
 <button class="btn teacher" onclick="location.href='teacher.html'"><span class="icon">👩‍🏫</span>Кабинет преподавателя</button>
 </div>
 
+
+<div class="card stud" id="sectionCabinets">
+<h2>Интегрированные практики</h2>
+<div class="count" id="countCabinets">Загружаю список практик…</div>
+<button class="btn toggle" id="btnCabinets" aria-expanded="false" aria-controls="listCabinets" onclick="ppToggle('cabinets')">
+<span class="icon">📚</span>Список практик<span class="caret">▼</span></button>
+<div class="list" id="listCabinets" hidden></div>
+</div>
+
 </div>
 <p class="footer">Практики публикует преподаватель в своём кабинете: вид практики определяет раздел, где она появится у студентов. Список обновляется вместе с файлом публикации.</p>
 
-<script src="published.js?v=20261210d"></script>
-<script src="up-pm05/published.js?v=20261210d"></script>
+<script src="pp-data.js?v=20261213a"></script>
+<script src="published.js?v=20261213a"></script>
+<script src="up-pm05/published.js?v=20261213a"></script>
 <script>
 function ppEsc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
 function ppFmt(d){return String(d||'').split('-').reverse().join('.')}
@@ -152,9 +162,32 @@ function ppRender(kind){
   }).join('');
 }
 
+/* Интегрированные практики: автономные кабинеты из реестра PP06_CABINETS.
+   Файлы кабинетов не меняются — портал только показывает их в общем списке. */
+function ppCabinets(){
+  var a = window.PP06_CABINETS;
+  return Array.isArray(a) ? a.filter(function(c){return c && c.url}) : [];
+}
+
+function ppCabinetRender(){
+  var box = document.getElementById('listCabinets');
+  var cnt = document.getElementById('countCabinets');
+  if(!box || !cnt) return;
+  var all = ppCabinets();
+  cnt.innerHTML = 'Доступно практик: <b>'+all.length+'</b>';
+  box.innerHTML = all.map(function(c){
+    var k = c.kind==='stud' ? 'stud' : 'production';
+    var meta = [c.group, c.year, (c.totalHours||0)+' ч', c.specialty].filter(Boolean).join(' · ');
+    return '<div class="item"><span class="kind'+(k==='stud'?' green':'')+'">'+ppKindWord(k)+'</span>'
+      + '<div class="t">'+ppEsc(c.title||'Практика')+'</div>'
+      + '<div class="m">'+ppEsc(meta)+' · встроенная</div>'
+      + '<div class="acts"><a href="'+ppEsc(c.url)+'">Открыть кабинет</a></div></div>';
+  }).join('');
+}
+
 function ppToggle(kind){
-  var box = document.getElementById(kind==='stud' ? 'listStud' : 'listProduction');
-  var btn = document.getElementById(kind==='stud' ? 'btnStud' : 'btnProduction');
+  var box = document.getElementById(kind==='stud' ? 'listStud' : (kind==='cabinets' ? 'listCabinets' : 'listProduction'));
+  var btn = document.getElementById(kind==='stud' ? 'btnStud' : (kind==='cabinets' ? 'btnCabinets' : 'btnProduction'));
   var open = box.hasAttribute('hidden');
   if(open) box.removeAttribute('hidden'); else box.setAttribute('hidden','');
   btn.setAttribute('aria-expanded', open ? 'true' : 'false');
@@ -162,5 +195,6 @@ function ppToggle(kind){
 
 ppRender('stud');
 ppRender('production');
+ppCabinetRender();
 </script>
 </body></html>
