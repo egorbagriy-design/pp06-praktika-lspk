@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ru"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Практика — ГАПОУ КК «Ленинградский социально-педагогический колледж»</title>
+<title>Практики колледжа</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 body{font-family:"Segoe UI",system-ui,sans-serif;background:#f5f7fa;color:#1a1a2e;min-height:100vh;padding:26px 20px 34px}
@@ -11,48 +11,131 @@ p{color:#555;font-size:15px;line-height:1.5}
 .head{max-width:1080px;margin:0 auto 22px;text-align:center}
 .head p{color:#6b7a90;font-size:14px}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:20px;max-width:1080px;margin:0 auto}
-.card{background:#fff;border-radius:16px;box-shadow:0 4px 24px rgba(0,0,0,.08);padding:28px 30px;text-align:center;display:flex;flex-direction:column;gap:6px}
+.card{background:#fff;border-radius:16px;box-shadow:0 4px 24px rgba(0,0,0,.08);padding:26px 28px;text-align:center;display:flex;flex-direction:column;gap:6px}
 .card.production{border-top:5px solid #1a73e8}
 .card.stud{border-top:5px solid #34a853}
-.sub{font-size:13px;color:#777;margin:0 0 14px}
-.badge{display:inline-block;align-self:center;font-size:12px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;padding:4px 10px;border-radius:20px;background:#eaf2fb;color:#20518b;margin-bottom:10px}
+.sub{font-size:13px;color:#777;margin:0 0 10px}
+.badge{display:inline-block;align-self:center;font-size:12px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;padding:4px 10px;border-radius:20px;background:#eaf2fb;color:#20518b;margin-bottom:8px}
 .badge.green{background:#e6f4ea;color:#1d6b45}
-.links{display:flex;flex-direction:column;gap:11px;margin-top:6px}
-.links a{display:flex;align-items:center;justify-content:center;gap:10px;padding:14px 20px;border-radius:12px;text-decoration:none;font-size:16px;font-weight:600;transition:transform .15s,box-shadow .15s}
-.links a:hover{transform:translateY(-2px);box-shadow:0 6px 20px rgba(0,0,0,.12)}
-.links a.teacher{background:#1a73e8;color:#fff}
-.links a.student{background:#34a853;color:#fff}
-.links a.pm05{background:#7a4fd0;color:#fff}
-.links a.grey{background:#eef3fa;color:#20518b;font-weight:600;font-size:14px;padding:11px 16px}
+.count{font-size:13px;color:#6b7a90;margin:2px 0 12px}
+.count b{color:#1a1a2e}
+.btn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;padding:14px 20px;border-radius:12px;border:0;cursor:pointer;font-size:16px;font-weight:600;font-family:inherit;color:#fff;transition:transform .15s,box-shadow .15s}
+.btn:hover{transform:translateY(-2px);box-shadow:0 6px 20px rgba(0,0,0,.12)}
+.btn.toggle{background:#1a73e8}
+.card.stud .btn.toggle{background:#1d7a4d}
+.btn.teacher{background:#7a4fd0;margin-top:10px}
+.btn.teacher.grey{background:#eef3fa;color:#20518b;box-shadow:none;border:1px solid #c8d5e5}
 .icon{font-size:21px}
+.caret{font-size:13px;opacity:.85}
+.btn[aria-expanded="true"] .caret{transform:rotate(180deg)}
+.list{margin-top:14px;text-align:left;display:flex;flex-direction:column;gap:10px}
+.list[hidden]{display:none}
+.item{border:1px solid #e2e8f0;border-radius:12px;padding:12px 14px;background:#fbfdff}
+.item .t{font-weight:700;font-size:15px;color:#1a1a2e}
+.item .m{font-size:12.5px;color:#6b7a90;margin-top:2px}
+.item .acts{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.item a{display:inline-block;padding:8px 14px;border-radius:9px;text-decoration:none;font-size:13.5px;font-weight:600;background:#1a73e8;color:#fff}
+.item a.alt{background:#eef3fa;color:#20518b}
+.empty{font-size:13.5px;color:#6b7a90;background:#fbfdff;border:1px dashed #d7e0ec;border-radius:12px;padding:14px}
+.sect{margin-top:12px;font-size:13px;color:#6b7a90}
+.sect a{color:#20518b}
 .footer{margin-top:22px;text-align:center;font-size:13px;color:#999}
 </style>
 </head><body>
 <div class="head">
 <h1>Практики колледжа</h1>
-<p>Выберите вид практики. Внутри раздела — кабинет преподавателя и кабинет студента по конкретной практике.</p>
+<p>Выберите вид практики: список доступных практик раскрывается по кнопке. Кабинет преподавателя открывается отдельно.</p>
 </div>
 <div class="grid">
+
 <div class="card stud" id="sectionStud">
 <span class="badge green">Учебная практика</span>
-<h2>УП.ПМ.05 «Проектирование и разработка информационных систем»</h2>
-<p class="sub">Группа И2Б · 15–28 декабря 2026 · 72 часа (I семестр) · сквозной проект</p>
-<div class="links">
-<a class="pm05" href="up-pm05/index.html"><span class="icon">🧩</span>Раздел «Учебная практика»</a>
-<a class="teacher" href="up-pm05/teacher.html"><span class="icon">👩‍🏫</span>Кабинет преподавателя</a>
-<a class="student" href="up-pm05/student.html"><span class="icon">👨‍🎓</span>Кабинет студента</a>
+<h2>УП.ПМ.05</h2>
+<p class="sub">Проектирование и разработка информационных систем</p>
+<div class="count" id="countStud">Загружаю список практик…</div>
+<button class="btn toggle" id="btnStud" aria-expanded="false" aria-controls="listStud" onclick="ppToggle('stud')">
+<span class="icon">🧩</span>Список практик<span class="caret">▼</span></button>
+<div class="list" id="listStud" hidden></div>
+<p class="sect">Студенту нужен <a href="up-pm05/student.html">кабинет учебной практики</a>.</p>
+<button class="btn teacher" onclick="location.href='up-pm05/teacher.html'"><span class="icon">👩‍🏫</span>Кабинет преподавателя</button>
+<button class="btn teacher grey" onclick="location.href='up-pm05/index.html'"><span class="icon">📂</span>Раздел «Учебная практика»</button>
 </div>
-</div>
+
 <div class="card production" id="sectionProduction">
 <span class="badge">Производственная практика</span>
-<h2>ПМ.06 «Сопровождение информационных систем»</h2>
-<p class="sub">ГАПОУ КК «Ленинградский социально-педагогический колледж» · группа И3А · 108 часа · с 30.11.2026</p>
-<div class="links">
-<a class="teacher" href="production/index.html"><span class="icon">🏭</span>Раздел «Производственная практика»</a>
-<a class="teacher" href="teacher.html"><span class="icon">👩‍🏫</span>Кабинет преподавателя</a>
-<a class="student" href="student.html"><span class="icon">👨‍🎓</span>Кабинет студента</a>
+<h2>ПМ.06</h2>
+<p class="sub">Сопровождение информационных систем</p>
+<div class="count" id="countProduction">Загружаю список практик…</div>
+<button class="btn toggle" id="btnProduction" aria-expanded="false" aria-controls="listProduction" onclick="ppToggle('production')">
+<span class="icon">🏭</span>Список практик<span class="caret">▼</span></button>
+<div class="list" id="listProduction" hidden></div>
+<p class="sect">Студенту нужен <a href="student.html">кабинет производственной практики</a>.</p>
+<button class="btn teacher" onclick="location.href='teacher.html'"><span class="icon">👩‍🏫</span>Кабинет преподавателя</button>
+<button class="btn teacher grey" onclick="location.href='production/index.html'"><span class="icon">📂</span>Раздел «Производственная практика»</button>
 </div>
+
 </div>
-</div>
-<p class="footer">Вид практики указывает преподаватель в своём кабинете: от него зависит заголовки документов и раздел, где практика появится у студентов.</p>
+<p class="footer">Практики публикует преподаватель в своём кабинете: вид практики определяет раздел, где она появится у студентов. Список обновляется вместе с файлом публикации.</p>
+
+<script src="published.js?v=20261210b"></script>
+<script src="up-pm05/published.js?v=20261210b"></script>
+<script>
+function ppEsc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
+function ppFmt(d){return String(d||'').split('-').reverse().join('.')}
+
+/* Список практик берётся из файла публикации своего раздела: учебная практика —
+   up-pm05/published.js, производственная — published.js корня сайта. */
+function ppSource(kind){
+  var a = kind==='stud' ? (window.PP06_PUBLISHED_STUD || window.PP06_PUBLISHED) : (window.PP06_PUBLISHED || window.PP06_PUBLISHED_STUD);
+  if(!a) return [];
+  if(!Array.isArray(a)) a=[a];
+  return a.filter(function(c){return c && (c.type==='PP06_CONFIG' || c.type==='UPPM05_CONFIG')});
+}
+
+/* Вид практики: сначала поле графика, затем тип файла, затем название. */
+function ppKindOf(c){
+  if(c.practiceKind==='stud' || c.practiceKind==='production') return c.practiceKind;
+  if(c.type==='UPPM05_CONFIG' || c.type==='UPPM05_SCHEDULE') return 'stud';
+  return /учебн/i.test(String(c.title||'')) ? 'stud' : 'production';
+}
+
+/* Кабинет студента: для производственной практики это страница корня сайта,
+   для учебной — up-pm05/student.html. */
+function ppStudentUrl(kind){return kind==='stud' ? 'up-pm05/student.html' : 'student.html'}
+
+function ppHours(c){return c.totalHours || (Array.isArray(c.slots) ? c.slots.length : 0)}
+
+function ppRender(kind){
+  var all = ppSource(kind).filter(function(c){return ppKindOf(c)===kind});
+  var box = document.getElementById(kind==='stud' ? 'listStud' : 'listProduction');
+  var cnt = document.getElementById(kind==='stud' ? 'countStud' : 'countProduction');
+  cnt.innerHTML = all.length
+    ? 'Доступно практик: <b>'+all.length+'</b>'
+    : 'Опубликованных практик пока нет';
+  if(!all.length){
+    box.innerHTML = '<div class="empty">Список появится, когда преподаватель опубликует график практики. Либо откройте кабинет студента и загрузите файл практики (JSON), который выдал преподаватель.</div>';
+    return;
+  }
+  box.innerHTML = all.map(function(c){
+    var days = Array.isArray(c.days) ? c.days : [];
+    var period = days.length ? (ppFmt(days[0].date) + (days.length>1 ? ' — ' + ppFmt(days[days.length-1].date) : '')) : '';
+    var meta = [c.group, c.year, ppHours(c)+' ч', period].filter(Boolean).join(' · ');
+    var status = c.approved ? 'утверждена' : 'черновик';
+    return '<div class="item"><div class="t">'+ppEsc(c.title||'Практика')+'</div>'
+      + '<div class="m">'+ppEsc(meta)+' · '+status+'</div>'
+      + '<div class="acts"><a href="'+ppStudentUrl(kind)+'">Открыть кабинет студента</a></div></div>';
+  }).join('');
+}
+
+function ppToggle(kind){
+  var box = document.getElementById(kind==='stud' ? 'listStud' : 'listProduction');
+  var btn = document.getElementById(kind==='stud' ? 'btnStud' : 'btnProduction');
+  var open = box.hasAttribute('hidden');
+  if(open) box.removeAttribute('hidden'); else box.setAttribute('hidden','');
+  btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+}
+
+ppRender('stud');
+ppRender('production');
+</script>
 </body></html>
