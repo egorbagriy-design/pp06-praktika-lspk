@@ -61,21 +61,12 @@ p{color:#555;font-size:15px;line-height:1.5}
 <button class="btn teacher" onclick="location.href='teacher.html'"><span class="icon">👩‍🏫</span>Кабинет преподавателя</button>
 </div>
 
-
-<div class="card stud" id="sectionCabinets">
-<h2>Интегрированные практики</h2>
-<div class="count" id="countCabinets">Загружаю список практик…</div>
-<button class="btn toggle" id="btnCabinets" aria-expanded="false" aria-controls="listCabinets" onclick="ppToggle('cabinets')">
-<span class="icon">📚</span>Список практик<span class="caret">▼</span></button>
-<div class="list" id="listCabinets" hidden></div>
-</div>
-
 </div>
 <p class="footer">Практики публикует преподаватель в своём кабинете: вид практики определяет раздел, где она появится у студентов. Список обновляется вместе с файлом публикации.</p>
 
-<script src="pp-data.js?v=20261213a"></script>
-<script src="published.js?v=20261213a"></script>
-<script src="up-pm05/published.js?v=20261213a"></script>
+<script src="pp-data.js?v=20261213b"></script>
+<script src="published.js?v=20261213b"></script>
+<script src="up-pm05/published.js?v=20261213b"></script>
 <script>
 function ppEsc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
 function ppFmt(d){return String(d||'').split('-').reverse().join('.')}
@@ -89,9 +80,10 @@ function ppSource(kind){
   return a.filter(function(c){return c && (c.type==='PP06_CONFIG' || c.type==='UPPM05_CONFIG')});
 }
 
-/* Вид практики: сначала поле графика, затем тип файла, затем название. */
+/* Вид практики: сначала поле графика или реестра, затем тип файла, затем название. */
 function ppKindOf(c){
   if(c.practiceKind==='stud' || c.practiceKind==='production') return c.practiceKind;
+  if(c.kind==='stud' || c.kind==='production') return c.kind;
   if(c.type==='UPPM05_CONFIG' || c.type==='UPPM05_SCHEDULE') return 'stud';
   return /учебн/i.test(String(c.title||'')) ? 'stud' : 'production';
 }
@@ -131,16 +123,30 @@ function ppBuiltin(kind){
   return list;
 }
 
-/* Доступные практики раздела: встроенная + опубликованные преподавателем.
-   Дубликаты (та же практика уже в published.js) не показываются дважды. */
+/* Интегрированные практики: автономные HTML-кабинеты из реестра PP06_CABINETS.
+   Их содержимое портал не меняет — кабинет просто показывается в списке своего вида. */
+function ppCabinets(kind){
+  var a = window.PP06_CABINETS;
+  if(!Array.isArray(a)) return [];
+  return a.filter(function(c){
+    return c && c.url && (c.kind==='stud' ? 'stud' : 'production') === kind;
+  });
+}
+
+/* Доступные практики раздела: встроенная + опубликованные преподавателем +
+   интегрированные кабинеты своего вида. Дубликаты (та же практика уже в
+   published.js) не показываются дважды. */
 function ppAvailable(kind){
   var seen = {}, list = [];
-  ppBuiltin(kind).concat(ppSource(kind).filter(function(c){return ppKindOf(c)===kind})).forEach(function(c){
-    var k = ppKey(c);
-    if(seen[k]) return;
-    seen[k] = 1;
-    list.push(c);
-  });
+  ppBuiltin(kind)
+    .concat(ppSource(kind).filter(function(c){return ppKindOf(c)===kind}))
+    .concat(ppCabinets(kind))
+    .forEach(function(c){
+      var k = ppKey(c);
+      if(seen[k]) return;
+      seen[k] = 1;
+      list.push(c);
+    });
   return list;
 }
 
@@ -152,42 +158,22 @@ function ppRender(kind){
   box.innerHTML = all.map(function(c){
     var days = Array.isArray(c.days) ? c.days : [];
     var period = days.length ? (ppFmt(days[0].date) + (days.length>1 ? ' — ' + ppFmt(days[days.length-1].date) : '')) : '';
-    var meta = [c.group, c.year, ppHours(c)+' ч', period].filter(Boolean).join(' · ');
+    var meta = [c.group, c.year, ppHours(c)+' ч', period, c.specialty].filter(Boolean).join(' · ');
     var status = c.builtin ? 'встроенная' : (c.approved ? 'утверждена' : 'черновик');
     var k = ppKindOf(c);
+    /* У интегрированного кабинета есть собственный адрес: открываем его файл. */
+    var href = c.url ? ppEsc(c.url) : ppStudentUrl(k);
+    var linkText = c.url ? 'Открыть кабинет' : 'Открыть кабинет студента';
     return '<div class="item"><span class="kind'+(k==='stud'?' green':'')+'">'+ppKindWord(k)+'</span>'
       + '<div class="t">'+ppEsc(c.title||'Практика')+'</div>'
       + '<div class="m">'+ppEsc(meta)+' · '+status+'</div>'
-      + '<div class="acts"><a href="'+ppStudentUrl(k)+'">Открыть кабинет студента</a></div></div>';
-  }).join('');
-}
-
-/* Интегрированные практики: автономные кабинеты из реестра PP06_CABINETS.
-   Файлы кабинетов не меняются — портал только показывает их в общем списке. */
-function ppCabinets(){
-  var a = window.PP06_CABINETS;
-  return Array.isArray(a) ? a.filter(function(c){return c && c.url}) : [];
-}
-
-function ppCabinetRender(){
-  var box = document.getElementById('listCabinets');
-  var cnt = document.getElementById('countCabinets');
-  if(!box || !cnt) return;
-  var all = ppCabinets();
-  cnt.innerHTML = 'Доступно практик: <b>'+all.length+'</b>';
-  box.innerHTML = all.map(function(c){
-    var k = c.kind==='stud' ? 'stud' : 'production';
-    var meta = [c.group, c.year, (c.totalHours||0)+' ч', c.specialty].filter(Boolean).join(' · ');
-    return '<div class="item"><span class="kind'+(k==='stud'?' green':'')+'">'+ppKindWord(k)+'</span>'
-      + '<div class="t">'+ppEsc(c.title||'Практика')+'</div>'
-      + '<div class="m">'+ppEsc(meta)+' · встроенная</div>'
-      + '<div class="acts"><a href="'+ppEsc(c.url)+'">Открыть кабинет</a></div></div>';
+      + '<div class="acts"><a href="'+href+'">'+linkText+'</a></div></div>';
   }).join('');
 }
 
 function ppToggle(kind){
-  var box = document.getElementById(kind==='stud' ? 'listStud' : (kind==='cabinets' ? 'listCabinets' : 'listProduction'));
-  var btn = document.getElementById(kind==='stud' ? 'btnStud' : (kind==='cabinets' ? 'btnCabinets' : 'btnProduction'));
+  var box = document.getElementById(kind==='stud' ? 'listStud' : 'listProduction');
+  var btn = document.getElementById(kind==='stud' ? 'btnStud' : 'btnProduction');
   var open = box.hasAttribute('hidden');
   if(open) box.removeAttribute('hidden'); else box.setAttribute('hidden','');
   btn.setAttribute('aria-expanded', open ? 'true' : 'false');
@@ -195,6 +181,5 @@ function ppToggle(kind){
 
 ppRender('stud');
 ppRender('production');
-ppCabinetRender();
 </script>
 </body></html>
