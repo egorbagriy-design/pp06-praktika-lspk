@@ -64,8 +64,8 @@ p{color:#555;font-size:15px;line-height:1.5}
 </div>
 <p class="footer">Практики публикует преподаватель в своём кабинете: вид практики определяет раздел, где она появится у студентов. Список обновляется вместе с файлом публикации.</p>
 
-<script src="published.js?v=20261210c"></script>
-<script src="up-pm05/published.js?v=20261210c"></script>
+<script src="published.js?v=20261210d"></script>
+<script src="up-pm05/published.js?v=20261210d"></script>
 <script>
 function ppEsc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
 function ppFmt(d){return String(d||'').split('-').reverse().join('.')}
@@ -95,22 +95,55 @@ function ppHours(c){return c.totalHours || (Array.isArray(c.slots) ? c.slots.len
 /* Название вида практики для карточки в списке. */
 function ppKindWord(kind){return kind==='stud' ? 'Учебная практика' : 'Производственная практика'}
 
+/* Ключ практики для дедупликации: кавычки, регистр и лишние пробелы в названии
+   не должны давать две строки на одну и ту же практику. */
+function ppKey(c){
+  var t = String(c.title||'').toLowerCase().replace(/[«»"'`]/g,'').replace(/\s+/g,'');
+  return [t, String(c.group||'').trim().toLowerCase(), String(c.year||'')].join('|');
+}
+
+/* Встроенные практики портала: они доступны всегда, даже если преподаватель ещё
+   ничего не публиковал — по ним уже работают кабинеты student.html и up-pm05/student.html.
+   Практика помечается как встроенная, если её нет в файле публикации: тогда в списке
+   показывается статус «встроенная», а не «утверждена». */
+function ppBuiltin(kind){
+  var published = ppSource(kind).map(ppKey);
+  var list = kind==='stud' ? [
+    { type:'UPPM05_CONFIG', title:'УП.ПМ.05 «Проектирование и разработка информационных систем»',
+      group:'И2Б', year:2026, totalHours:72, practiceKind:'stud', approved:true,
+      days:[{date:'2026-12-15'},{date:'2026-12-28'}] }
+  ] : [
+    { type:'PP06_CONFIG', title:'ПМ.06 «Сопровождение информационных систем»',
+      group:'И3А', year:2026, totalHours:108, practiceKind:'production', approved:true,
+      days:[{date:'2026-12-01'},{date:'2026-12-21'}] }
+  ];
+  list.forEach(function(c){ if(published.indexOf(ppKey(c)) < 0) c.builtin = true; });
+  return list;
+}
+
+/* Доступные практики раздела: встроенная + опубликованные преподавателем.
+   Дубликаты (та же практика уже в published.js) не показываются дважды. */
+function ppAvailable(kind){
+  var seen = {}, list = [];
+  ppBuiltin(kind).concat(ppSource(kind).filter(function(c){return ppKindOf(c)===kind})).forEach(function(c){
+    var k = ppKey(c);
+    if(seen[k]) return;
+    seen[k] = 1;
+    list.push(c);
+  });
+  return list;
+}
+
 function ppRender(kind){
-  var all = ppSource(kind).filter(function(c){return ppKindOf(c)===kind});
+  var all = ppAvailable(kind);
   var box = document.getElementById(kind==='stud' ? 'listStud' : 'listProduction');
   var cnt = document.getElementById(kind==='stud' ? 'countStud' : 'countProduction');
-  cnt.innerHTML = all.length
-    ? 'Доступно практик: <b>'+all.length+'</b>'
-    : 'Опубликованных практик пока нет';
-  if(!all.length){
-    box.innerHTML = '<div class="empty">Список появится, когда преподаватель опубликует график практики. Либо откройте кабинет студента и загрузите файл практики (JSON), который выдал преподаватель.</div>';
-    return;
-  }
+  cnt.innerHTML = 'Доступно практик: <b>'+all.length+'</b>';
   box.innerHTML = all.map(function(c){
     var days = Array.isArray(c.days) ? c.days : [];
     var period = days.length ? (ppFmt(days[0].date) + (days.length>1 ? ' — ' + ppFmt(days[days.length-1].date) : '')) : '';
     var meta = [c.group, c.year, ppHours(c)+' ч', period].filter(Boolean).join(' · ');
-    var status = c.approved ? 'утверждена' : 'черновик';
+    var status = c.builtin ? 'встроенная' : (c.approved ? 'утверждена' : 'черновик');
     var k = ppKindOf(c);
     return '<div class="item"><span class="kind'+(k==='stud'?' green':'')+'">'+ppKindWord(k)+'</span>'
       + '<div class="t">'+ppEsc(c.title||'Практика')+'</div>'
