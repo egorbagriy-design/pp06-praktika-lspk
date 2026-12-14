@@ -41,5 +41,18 @@ window.PP06_CABINETS = [
     course: '3',
     organization: false,
     builtin: true
+  },
+  {
+    id: 'up05',
+    title: 'Кабинет УП.05 · ПМ.05 «Проектирование и разработка информационных систем»',
+    url: 'up05/index.html',
+    kind: 'stud',
+    group: 'И2Б',
+    year: 2026,
+    totalHours: 144,
+    specialty: '09.02.07',
+    course: '2',
+    organization: false,
+    builtin: true
   }
 ];

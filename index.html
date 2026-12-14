@@ -65,9 +65,9 @@ p{color:#555;font-size:15px;line-height:1.5}
 </div>
 <p class="footer">Практики публикует преподаватель в своём кабинете: вид практики определяет раздел, где она появится у студентов. Список обновляется вместе с файлом публикации.</p>
 
-<script src="pp-data.js?v=20261214b"></script>
-<script src="published.js?v=20261214b"></script>
-<script src="up-pm05/published.js?v=20261214b"></script>
+<script src="pp-data.js?v=20261214c"></script>
+<script src="published.js?v=20261214c"></script>
+<script src="up-pm05/published.js?v=20261214c"></script>
 <script>
 function ppEsc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
 function ppFmt(d){return String(d||'').split('-').reverse().join('.')}
@@ -106,16 +106,14 @@ function ppKey(c){
 }
 
 /* Встроенные практики портала: они доступны всегда, даже если преподаватель ещё
-   ничего не публиковал — по ним уже работают кабинеты student.html и up-pm05/student.html.
+   ничего не публиковал — по ним уже работает кабинет student.html.
    Практика помечается как встроенная, если её нет в файле публикации: тогда в списке
-   показывается статус «встроенная», а не «утверждена». */
+   показывается статус «встроенная», а не «утверждена».
+   В разделе учебной практики встроенных практик нет: учебная практика идёт
+   интегрированными кабинетами из реестра PP06_CABINETS (УП.05, УП.08). */
 function ppBuiltin(kind){
   var published = ppSource(kind).map(ppKey);
-  var list = kind==='stud' ? [
-    { type:'UPPM05_CONFIG', title:'УП.ПМ.05 «Проектирование и разработка информационных систем»',
-      group:'И2Б', year:2026, totalHours:72, practiceKind:'stud', approved:true,
-      days:[{date:'2026-12-15'},{date:'2026-12-28'}] }
-  ] : [
+  var list = kind==='stud' ? [] : [
     { type:'PP06_CONFIG', title:'ПМ.06 «Сопровождение информационных систем»',
       group:'И3А', year:2026, totalHours:108, practiceKind:'production', approved:true,
       days:[{date:'2026-12-01'},{date:'2026-12-21'}] }
