@@ -2,13 +2,14 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Конфигуратор практики — учебная или производственная</title>
-<link rel="stylesheet" href="style.css?v=20261214a">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<title>Вход в кабинет преподавателя</title>
+<link rel="stylesheet" href="style.css?v=20261214b">
+<!-- Внешние библиотеки для чтения XLSX/PDF тянутся с CDN и блокируют отрисовку
+     всей страницы. Кабинет грузится после ввода пароля, поэтому они подключаются
+     лениво в teacher-auth.js и на открытие страницы не влияют. -->
 </head>
 <body>
-<div id="taGate" class="hidden">
+<div id="taGate">
 <section class="box">
   <h2>Вход в кабинет преподавателя</h2>
   <p class="muted">Кабинет содержит нагрузки преподавателей и графики групп. Введите пароль, который выдал руководитель практики.</p>
@@ -21,7 +22,7 @@
 </section>
 </div>
 
-<div id="taApp">
+<div id="taApp" class="hidden">
 <header>
   <h1>Конфигуратор практики</h1>
   <p>Один кабинет для обеих практик: загрузите готовый график или его JSON-копию, укажите вид практики и рассчитайте нагрузку преподавателей</p>
@@ -253,8 +254,8 @@
 </section>
 </div>
 
-<script src="pp-data.js?v=20261214a"></script>
-<script src="teacher-auth.js?v=20261214a"></script>
-<script src="teacher.js?v=20261214a"></script>
-<script src="github-publish.js?v=20261214a"></script>
+<script src="pp-data.js?v=20261214b"></script>
+<script src="teacher-auth.js?v=20261214b"></script>
+<script src="teacher.js?v=20261214b"></script>
+<script src="github-publish.js?v=20261214b"></script>
 </body></html>

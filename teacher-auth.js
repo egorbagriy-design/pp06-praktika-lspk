@@ -18,6 +18,9 @@ const TA_SESSION = 'pp06_teacher_session_v1';
 const TA_CUSTOM = 'pp06_teacher_password_v1';
 const TA_FAILS = 'pp06_teacher_fails_v1';
 const TA_DELAY_MS = 30000;
+/* Заголовок страницы до входа: возвращается после успешной проверки пароля. */
+const TA_TITLE = document.title;
+const TA_TITLE_GATE = 'Вход в кабинет преподавателя';
 
 function taEscape(s) {
   return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;')
@@ -55,7 +58,7 @@ function taLock() {
   try { sessionStorage.removeItem(TA_SESSION); } catch (e) { /* ignore */ }
   const gate = document.getElementById('taGate');
   const app = document.getElementById('taApp');
-  if (gate) { gate.classList.remove('hidden'); document.title = 'ПМ.06 · Вход в кабинет преподавателя'; }
+  if (gate) { gate.classList.remove('hidden'); document.title = TA_TITLE_GATE; }
   if (app) app.classList.add('hidden');
   const inp = document.getElementById('taPass');
   if (inp) inp.value = '';
@@ -121,7 +124,43 @@ function taShowApp() {
   const app = document.getElementById('taApp');
   if (gate) gate.classList.add('hidden');
   if (app) app.classList.remove('hidden');
-  document.title = 'ПМ.06 · Кабинет преподавателя';
+  document.title = TA_TITLE || 'Кабинет преподавателя';
+  taLoadLibs();
+}
+
+/* Чтение XLSX и PDF требует внешних библиотек. Раньше они подключались в <head>
+   и блокировали отрисовку страницы: экран входа не появлялся, пока CDN не
+   ответит. Теперь они подгружаются фоном только после успешного входа. */
+const TA_LIBS = [
+  'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js',
+  'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js'
+];
+const TA_PDF_WORKER = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+function taLoadLibs() {
+  TA_LIBS.forEach(src => {
+    if (document.querySelector('script[data-ta-lib="' + src + '"]')) return;
+    const s = document.createElement('script');
+    s.src = src;
+    s.async = true;
+    s.setAttribute('data-ta-lib', src);
+    /* Без интернета DOCX, CSV, TSV, TXT и JSON читаются как раньше — молча. */
+    document.head.appendChild(s);
+  });
+}
+
+/* Ожидание нужной библиотеки перед чтением XLSX/PDF: скрипт мог ещё
+   докачиваться, когда преподаватель выбрал файл. */
+function taWaitLibs(ext, timeoutMs) {
+  const need = (ext === 'pdf') ? () => !!window.pdfjsLib : () => !!window.XLSX;
+  if (need()) return Promise.resolve();
+  const limit = timeoutMs || 20000;
+  return new Promise(resolve => {
+    const started = Date.now();
+    const timer = setInterval(() => {
+      if (need() || Date.now() - started > limit) { clearInterval(timer); resolve(); }
+    }, 100);
+  });
 }
 
 async function taChangePassword() {
@@ -161,7 +200,7 @@ function taGuardLinks() {
   if (taIsAuthed()) { taShowApp(); return; }
   app.classList.add('hidden');
   gate.classList.remove('hidden');
-  document.title = 'ПМ.06 · Вход в кабинет преподавателя';
+  document.title = TA_TITLE_GATE;
   const inp = document.getElementById('taPass');
   if (inp) inp.addEventListener('keydown', e => { if (e.key === 'Enter') taTryLogin(); });
   taGuardLinks();

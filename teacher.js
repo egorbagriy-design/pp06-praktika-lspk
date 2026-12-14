@@ -1227,7 +1227,7 @@ function pdfTextRows(text){
 }
 async function readPdf(file){
  if(!window.pdfjsLib)throw Error('Модуль чтения PDF не загрузился. Проверьте подключение к интернету или сохраните PDF как DOCX/CSV.');
- pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+ pdfjsLib.GlobalWorkerOptions.workerSrc=(typeof TA_PDF_WORKER==='string'&&TA_PDF_WORKER)?TA_PDF_WORKER:'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
  const pdf=await pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise,lines=[];
  for(let p=1;p<=pdf.numPages;p++){const page=await pdf.getPage(p),content=await page.getTextContent();let rows=[];for(const item of content.items){if(!item.str.trim())continue;const y=Math.round(item.transform[5]);let row=rows.find(x=>Math.abs(x.y-y)<=2);if(!row){row={y,items:[]};rows.push(row)}row.items.push({x:item.transform[4],text:item.str})}rows.sort((a,b)=>b.y-a.y).forEach(r=>lines.push(r.items.sort((a,b)=>a.x-b.x).map(x=>x.text).join('  ')))}
  return pdfTextRows(lines.join('\n'));
@@ -1306,9 +1306,11 @@ function guessNumericColumn(rows){let max=Math.max(...rows.map(r=>r.length));for
 async function handleScheduleFile(file){
  if(!file)return;try{
   const ext=file.name.split('.').pop().toLowerCase();let tables=[];$('scheduleTotal').value='';$('scheduleTitle').value=file.name.replace(/\.[^.]+$/,'');$('scheduleGroup').value='';$('scheduleStart').value='';$('scheduleEnd').value='';
-  if(ext==='csv'||ext==='tsv'||ext==='txt'){const text=await file.text();tables=[csvRows(text,ext==='tsv'?'\t':detectDelimiter(text))]}
+  /* XLSX и PDF читаются внешними библиотеками, которые подгружаются с CDN после
+     входа. Если сеть медленная, ждём их появления вместо отказа. */
+  if(ext==='xlsx'||ext==='xls'||ext==='pdf')await taWaitLibs(ext);  if(ext==='csv'||ext==='tsv'||ext==='txt'){const text=await file.text();tables=[csvRows(text,ext==='tsv'?'\t':detectDelimiter(text))]}
   else if(ext==='docx'){tables=await docxTables(file)}
-  else if(ext==='xlsx'||ext==='xls'){if(!window.XLSX)throw Error('Модуль XLSX не загрузился.');const wb=XLSX.read(await file.arrayBuffer(),{type:'array'});tables=wb.SheetNames.map(n=>XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:false,defval:''}))}
+  else if(ext==='xlsx'||ext==='xls'){if(!window.XLSX)throw Error('Модуль XLSX не загрузился. Проверьте подключение к интернету или сохраните таблицу как CSV.');const wb=XLSX.read(await file.arrayBuffer(),{type:'array'});tables=wb.SheetNames.map(n=>XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:false,defval:''}))}
   else if(ext==='pdf'){tables=[await readPdf(file)]}
   else if(ext==='json'){await importScheduleJson(file);return}
   else throw Error('Формат не поддерживается. Используйте DOCX, PDF, XLSX, CSV, TSV, TXT или JSON.');
