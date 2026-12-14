@@ -1113,7 +1113,10 @@ function manual(i,name){
  if(dayWithout>=effectiveCap(person)){$('notice').innerHTML='<span class="danger">Нельзя назначить: '+esc(name)+' уже достиг(ла) дневного лимита '+effectiveCap(person)+' ч на '+fmtDate(schedule.days[day].date)+'.</span>';detailUI();return}
  model.assignments[i]=name;model.approved=false;persist();stats();calendarUI();themeUI();detailUI();$('notice').textContent='Назначение изменено. Общий и дневной лимиты проверены.';
 }
-function buildConfig(approved){return {type:'PP06_CONFIG',version:1,approved,issuedAt:new Date().toISOString(),group:schedule.group,year:schedule.year,title:schedule.title,practiceKind:practiceKindCode(),source:schedule.source,days:schedule.days,topics:schedule.topics,slots:schedule.slots,teachers:model.teachers,assignments:model.assignments,examOwner:model.assignments.at(-1)||null,totalHours:totalHours(),grading:'2–5',note:schedule.title}}
+/* Тип конфигурации зависит от вида практики: студенческий кабинет учебного
+   раздела принимает UPPM05_CONFIG, кабинет производственной практики — PP06_CONFIG. */
+function configType(){return practiceKindCode()==='stud'?'UPPM05_CONFIG':'PP06_CONFIG'}
+function buildConfig(approved){return {type:configType(),version:1,approved,issuedAt:new Date().toISOString(),group:schedule.group,year:schedule.year,title:schedule.title,practiceKind:practiceKindCode(),source:schedule.source,days:schedule.days,topics:schedule.topics,slots:schedule.slots,teachers:model.teachers,assignments:model.assignments,examOwner:model.assignments.at(-1)||null,totalHours:totalHours(),grading:'2–5',note:schedule.title}}
 function download(name,contents,mime='application/json;charset=utf-8'){const blob=new Blob([contents],{type:mime}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
 /* Выгрузка JSON не сбрасывает утверждение и не требует повторного утверждения:
    если график уже утверждён, файл уходит утверждённым, а проверка полноты нужна
@@ -1179,7 +1182,7 @@ function publishUI(){
  box.innerHTML='<table><thead><tr><th>Название практики</th><th>Вид</th><th>Группа</th><th>Год</th><th>Часов</th><th>Статус</th><th>Действия</th></tr></thead><tbody>'+arr.map((c,i)=>`<tr><td>${esc(c.title||'')}</td><td>${practiceKindLabel(c)}</td><td>${esc(c.group||'')}</td><td>${esc(c.year||'')}</td><td>${c.totalHours||0}</td><td>${c.approved?'<span class="ok">утверждена</span>':'<span class="danger">черновик</span>'}</td><td><button class="alt" onclick="publishDownloadOne(${i})">Скачать JSON</button><button class="alt" onclick="publishRemove(${i})">Убрать</button></td></tr>`).join('')+'</tbody></table>'+note;
 }
 
-async function importConfig(file){if(!file)return;try{if(!releaseSplitForNewSchedule())return;const obj=JSON.parse(await file.text());if(obj.type!=='PP06_CONFIG'||obj.version!==1||!Array.isArray(obj.slots)||!Array.isArray(obj.days)||!Array.isArray(obj.topics))throw Error('Неверный формат конфигурации');schedule={title:obj.title||BASE.title,group:obj.group||BASE.group,year:obj.year||BASE.year,practiceKind:obj.practiceKind==='stud'?'stud':obj.practiceKind==='production'?'production':(/учебн/i.test(String(obj.title||''))?'stud':'production'),days:obj.days,topics:obj.topics,slots:obj.slots,source:obj.source||'Импортированный JSON'};model={...model,teachers:(obj.teachers||model.teachers).map(t=>({...t,maxPerDay:Number(t.maxPerDay)||6})),assignments:obj.assignments||[],approved:!!obj.approved};assignmentRepairNotice='';persist();initUI();$('notice').textContent='Конфигурация загружена.'}catch(e){alert('Ошибка импорта: '+e.message)}}
+async function importConfig(file){if(!file)return;try{if(!releaseSplitForNewSchedule())return;const obj=JSON.parse(await file.text());if(!SCHEDULE_TYPES.includes(obj.type)||obj.version!==1||!Array.isArray(obj.slots)||!Array.isArray(obj.days)||!Array.isArray(obj.topics))throw Error('Неверный формат конфигурации: ожидался тип '+SCHEDULE_TYPES.join(', '));schedule={title:obj.title||BASE.title,group:obj.group||BASE.group,year:obj.year||BASE.year,practiceKind:obj.practiceKind==='stud'?'stud':obj.practiceKind==='production'?'production':(String(obj.type||'').indexOf('UPPM05')===0?'stud':/учебн/i.test(String(obj.title||''))?'stud':'production'),days:obj.days,topics:obj.topics,slots:obj.slots,source:obj.source||'Импортированный JSON'};model={...model,teachers:(obj.teachers||model.teachers).map(t=>({...t,maxPerDay:Number(t.maxPerDay)||6})),assignments:obj.assignments||[],approved:!!obj.approved};assignmentRepairNotice='';persist();initUI();$('notice').textContent='Конфигурация загружена.'}catch(e){alert('Ошибка импорта: '+e.message)}}
 
 /* ---------- Импорт исходных графиков ---------- */
 function csvRows(text,delimiter){
@@ -1497,7 +1500,10 @@ function restoreDefaultSchedule(){if(!releaseSplitForNewSchedule())return;schedu
    темы и часы берутся из файла как есть, поэтому повторный импорт не может
    «поплыть» из-за парсинга DOCX. */
 function scheduleJsonPayload(){
- return {type:'PP06_SCHEDULE',version:1,exportedAt:new Date().toISOString(),title:schedule.title,group:schedule.group,year:schedule.year,source:schedule.source,practiceKind:practiceKindCode(),
+ /* Тип выгружаемого файла соответствует виду практики: учебный кабинет студента
+    принимает UPPM05_*, студенческий кабинет производственной практики — PP06_*. */
+ const stud=practiceKindCode()==='stud';
+ return {type:stud?'UPPM05_SCHEDULE':'PP06_SCHEDULE',version:1,exportedAt:new Date().toISOString(),title:schedule.title,group:schedule.group,year:schedule.year,source:schedule.source,practiceKind:practiceKindCode(),
   days:schedule.days,topics:schedule.topics,slots:schedule.slots,teachers:model.teachers,assignments:model.assignments,approved:!!model.approved,totalHours:totalHours()};
 }
 function exportScheduleJson(){
@@ -1507,11 +1513,14 @@ function exportScheduleJson(){
  download('GRAFIK_'+(safe(schedule.group)||'gruppa')+'_'+totalHours()+'ch.json',JSON.stringify(scheduleJsonPayload(),null,2));
  $('importStatus').innerHTML=`<span class="ok">Готовый график выгружен: ${schedule.days.length} дней, ${schedule.topics.length} тем, ${totalHours()} ч.</span> Этот же файл можно подгрузить обратно кнопкой «Загрузить готовый график (JSON)».`;
 }
-/* Принимает как рабочую копию PP06_SCHEDULE, так и утверждённую PP06_CONFIG —
-   в обоих случаях темы и часы берутся из файла без пересчёта. */
+/* Принимает любую готовую копию графика — рабочую (PP06_SCHEDULE, UPPM05_SCHEDULE)
+   и утверждённую (PP06_CONFIG, UPPM05_CONFIG) — в обоих случаях темы и часы
+   берутся из файла без пересчёта. Кабинет универсальный, поэтому типы учебного
+   и производственного раздела равноправны: вид практики берётся из файла. */
+const SCHEDULE_TYPES=['PP06_SCHEDULE','PP06_CONFIG','UPPM05_SCHEDULE','UPPM05_CONFIG'];
 function normalizeScheduleJson(obj){
  if(!obj||typeof obj!=='object')throw Error('Файл не содержит JSON-объекта.');
- if(!['PP06_SCHEDULE','PP06_CONFIG'].includes(obj.type))throw Error('Это не график практики: ожидался тип PP06_SCHEDULE или PP06_CONFIG.');
+ if(!SCHEDULE_TYPES.includes(obj.type))throw Error('Это не график практики: ожидался тип '+SCHEDULE_TYPES.join(', ')+'.');
  if(!Array.isArray(obj.days)||!obj.days.length)throw Error('В файле нет дней графика.');
  if(!Array.isArray(obj.topics)||!obj.topics.length)throw Error('В файле нет тем графика.');
  if(!Array.isArray(obj.slots)||!obj.slots.length)throw Error('В файле нет часов (слотов).');
@@ -1523,7 +1532,13 @@ function normalizeScheduleJson(obj){
  const teachers=(Array.isArray(obj.teachers)&&obj.teachers.length?obj.teachers:model.teachers).map(t=>({...t,maxPerDay:Number(t.maxPerDay)||6}));
  const assignments=Array.isArray(obj.assignments)?obj.assignments.slice(0,slots.length).map(n=>String(n??'')):[];
  while(assignments.length<slots.length)assignments.push('');
- return {schedule:{title:String(obj.title||'График практики'),group:String(obj.group||'Группа не указана'),year:+obj.year||new Date().getFullYear(),practiceKind:obj.practiceKind==='stud'?'stud':obj.practiceKind==='production'?'production':(/учебн/i.test(String(obj.title||''))?'stud':'production'),days,topics,slots,source:String(obj.source||'Загруженный JSON-график')},teachers,assignments,approved:!!obj.approved};
+ /* Вид практики: сначала явное поле файла, затем его тип (UPPM05_* — учебный
+    раздел, PP06_* — производственный), затем название. Порядок важен: файл,
+    выгруженный из кабинета, всегда содержит practiceKind, поэтому переименование
+    практики позже не меняет раздел, куда она попадёт. */
+ const byType=String(obj.type||'').indexOf('UPPM05')===0?'stud':String(obj.type||'').indexOf('PP06')===0?'production':'';
+ const kind=obj.practiceKind==='stud'?'stud':obj.practiceKind==='production'?'production':byType||(/учебн/i.test(String(obj.title||''))?'stud':'production');
+ return {schedule:{title:String(obj.title||'График практики'),group:String(obj.group||'Группа не указана'),year:+obj.year||new Date().getFullYear(),practiceKind:kind,days,topics,slots,source:String(obj.source||'Загруженный JSON-график')},teachers,assignments,approved:!!obj.approved};
 }
 async function importScheduleJson(file){
  if(!file)return;
@@ -1533,7 +1548,7 @@ async function importScheduleJson(file){
   schedule=data.schedule;model.teachers=data.teachers;model.assignments=data.assignments;model.approved=data.approved;
   assignmentRepairNotice='';
   persist();$('importMapping').classList.add('hidden');
-  fillMetaInputs();fillMetadata();teachersUI();stats();calendarUI();themeUI();detailUI();studentsUI();syncSemesterUI();
+  fillMetaInputs();fillMetadata();teachersUI();stats();calendarUI();themeUI();detailUI();studentsUI();syncSemesterUI();renderPracticeKindUi();
   $('importStatus').innerHTML=`<span class="ok">Готовый график загружен из JSON: ${schedule.days.length} дней, ${schedule.topics.length} тем, ${totalHours()} ч.</span> Темы и часы взяты из файла как есть — ничего не пересчитывалось.`;
  }catch(e){$('importStatus').innerHTML='<span class="danger">Не удалось загрузить график: '+esc(e.message)+'</span>'}
  finally{const inp=$('scheduleJsonFile');if(inp)inp.value=''}
@@ -2013,6 +2028,30 @@ function renderPracticeKindUi(){
  }
  const note=$('practiceKindNote');
  if(note)note.textContent='Сейчас выбрана '+(code==='stud'?'учебная':'производственная')+' практика. Вид уходит в опубликованный график (practiceKind) и в заголовки всех документов.';
+ /* Кабинет один: от вида зависят заголовок вкладки, раздел портала в ссылке
+    «Все практики», файл публикации и типы выгружаемых файлов. */
+ const stud=code==='stud';
+ const title=$('pageTitle');
+ if(title)title.textContent='Конфигуратор практики — '+(stud?'учебная':'производственная');
+ const portalLink=$('portalLink');
+ if(portalLink)portalLink.href=(stud?'up-pm05/':'')+'index.html';
+ publishUI();
+ /* Панель GitHub перерисовывает себя сама, если подписана на смену вида. */
+ for(const fn of (window.ppKindChangeHooks||[])){try{fn(code)}catch(e){}}
+}
+/* Подписка github-publish.js на смену вида практики. */
+function ppOnKindChange(fn){(window.ppKindChangeHooks=window.ppKindChangeHooks||[]).push(fn)}
+/* Вид практики можно задать ссылкой: teacher.html?kind=stud открывает кабинет
+   сразу в учебном разделе. Сохранённый график при этом не перезаписываем:
+   вид применяется, только если преподаватель ещё не работал в этом браузере. */
+function applyKindFromUrl(){
+ let kind='';
+ try{kind=String(new URLSearchParams(location.search).get('kind')||'').toLowerCase()}catch(e){return}
+ if(kind!=='stud'&&kind!=='production')return;
+ let saved=null;
+ try{saved=JSON.parse(localStorage.getItem(STORAGE))}catch(e){}
+ if(saved&&saved.version===2&&saved.schedule?.slots?.length&&saved.schedule.practiceKind===kind)return;
+ schedule.practiceKind=kind;persist();
 }
 /* Код вида практики для файлов: студентский кабинет по нему подбирает комплект
    документов, поэтому поле надёжнее, чем разбор названия. */
@@ -2550,6 +2589,7 @@ function fixTeacherSum(){
 }
 function initUI(){
  repairStaleAssignments();
+ applyKindFromUrl();
  fillMetaInputs();fillMetadata();
  syncLoadLimits();syncSemesterUI();
  $('method').value=model.method||'balanced';teachersUI();stats();calendarUI();themeUI();detailUI();publishUI();studentsUI();renderPracticeKindUi();

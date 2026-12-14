@@ -39,7 +39,8 @@ p{color:#555;font-size:15px;line-height:1.5}
 </head><body>
 <div class="head">
 <h1>Практики колледжа</h1>
-<p>Выберите вид практики: список доступных практик раскрывается по кнопке. Кабинет преподавателя открывается отдельно.</p>
+<p>Выберите вид практики: список доступных практик раскрывается по кнопке. Кабинет преподавателя один для обеих
+ практик — вид практики в нём выбирается при открытии.</p>
 </div>
 <div class="grid">
 
@@ -49,7 +50,7 @@ p{color:#555;font-size:15px;line-height:1.5}
 <button class="btn toggle" id="btnStud" aria-expanded="false" aria-controls="listStud" onclick="ppToggle('stud')">
 <span class="icon">🧩</span>Список практик<span class="caret">▼</span></button>
 <div class="list" id="listStud" hidden></div>
-<button class="btn teacher" onclick="location.href='up-pm05/teacher.html'"><span class="icon">👩‍🏫</span>Кабинет преподавателя</button>
+<button class="btn teacher" onclick="location.href='teacher.html?kind=stud'"><span class="icon">👨‍🏫</span>Кабинет преподавателя</button>
 </div>
 
 <div class="card production" id="sectionProduction">
@@ -58,15 +59,15 @@ p{color:#555;font-size:15px;line-height:1.5}
 <button class="btn toggle" id="btnProduction" aria-expanded="false" aria-controls="listProduction" onclick="ppToggle('production')">
 <span class="icon">🏭</span>Список практик<span class="caret">▼</span></button>
 <div class="list" id="listProduction" hidden></div>
-<button class="btn teacher" onclick="location.href='teacher.html'"><span class="icon">👩‍🏫</span>Кабинет преподавателя</button>
+<button class="btn teacher" onclick="location.href='teacher.html?kind=production'"><span class="icon">👨‍🏫</span>Кабинет преподавателя</button>
 </div>
 
 </div>
 <p class="footer">Практики публикует преподаватель в своём кабинете: вид практики определяет раздел, где она появится у студентов. Список обновляется вместе с файлом публикации.</p>
 
-<script src="pp-data.js?v=20261213b"></script>
-<script src="published.js?v=20261213b"></script>
-<script src="up-pm05/published.js?v=20261213b"></script>
+<script src="pp-data.js?v=20261214a"></script>
+<script src="published.js?v=20261214a"></script>
+<script src="up-pm05/published.js?v=20261214a"></script>
 <script>
 function ppEsc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
 function ppFmt(d){return String(d||'').split('-').reverse().join('.')}

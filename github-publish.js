@@ -4,9 +4,14 @@
    После этого «Опубликовать на GitHub» обновляет published.js в репозитории,
    а студенты получают практики обычным обновлением страницы.
 
-   У каждого раздела портала свой файл публикации: кабинет производственной
-   практики пишет published.js в корень сайта, кабинет учебной — up-pm05/published.js.
-   Поэтому практики расходятся по разделам и не перезаписывают друг друга.
+   У каждого раздела портала свой файл публикации: производственная практика
+   пишет published.js в корень сайта, учебная — up-pm05/published.js. Поэтому
+   практики расходятся по разделам и не перезаписывают друг друга.
+
+   Кабинет преподавателя один (teacher.html) и универсален: файл публикации
+   выбирается по виду практики, выбранным в кабинете, а не по странице.
+   window.PP06_GH_SCOPE остался для старых ссылок вида up-pm05/teacher.html —
+   если он задан, он только задаёт начальный вид кабинета.
 
    ВНИМАНИЕ: токен хранится только в localStorage этого браузера и никуда,
    кроме api.github.com, не отправляется. Используйте fine-grained токен
@@ -15,9 +20,14 @@
 const GH_KEY = 'pp06_github_v1';
 const GH_API = 'https://api.github.com';
 
-/* Область публикации задаёт страница кабинета: production — корень сайта,
-   stud — папка up-pm05. */
-function ghScope() { return window.PP06_GH_SCOPE === 'stud' ? 'stud' : 'production'; }
+/* Область публикации берётся из вида практики, выбранного в кабинете:
+   production — корень сайта, stud — папка up-pm05. Универсальный кабинет
+   переключает вид на лету, поэтому файл публикации меняется вместе с ним.
+   Практики другого вида в этот файл не попадают. */
+function ghScope() {
+  if (typeof practiceKindCode === 'function') return practiceKindCode() === 'stud' ? 'stud' : 'production';
+  return window.PP06_GH_SCOPE === 'stud' ? 'stud' : 'production';
+}
 function ghFile() { return ghScope() === 'stud' ? 'up-pm05/published.js' : 'published.js'; }
 function ghVarName() { return ghScope() === 'stud' ? 'PP06_PUBLISHED_STUD' : 'PP06_PUBLISHED'; }
 function ghTypes() { return ghScope() === 'stud' ? ['UPPM05_CONFIG', 'UPPM05_SCHEDULE'] : ['PP06_CONFIG', 'PP06_SCHEDULE']; }
@@ -189,7 +199,7 @@ function ghLinks() {
   const stud = ghScope() === 'stud';
   return `<div class="gh-links"><p class="muted">Ссылки для рассылки:</p>
   <ul><li><b>Хаб:</b> <code>${ghEsc(base)}/</code></li>
-  <li><b>Преподавателям:</b> <code>${ghEsc(base)}/${stud ? 'up-pm05/teacher.html' : 'teacher.html'}</code></li>
+  <li><b>Преподавателям:</b> <code>${ghEsc(base)}/teacher.html?kind=${stud ? 'stud' : 'production'}</code></li>
   <li><b>Студентам:</b> <code>${ghEsc(base)}/${stud ? 'up-pm05/student.html' : 'student.html'}</code></li></ul></div>`;
 }
 
@@ -213,3 +223,10 @@ function ghUI() {
 }
 
 document.addEventListener('DOMContentLoaded', ghUI);
+/* Кабинет универсальный: при смене вида практики панель публикации перерисовывается,
+   потому что файл публикации и типы практик зависят от выбранного вида.
+   Подписываемся тем способом, который объявлен раньше — teacher.js грузится до
+   github-publish.js и объявляет ppOnKindChange, но порядок подключения страниц
+   менять нельзя. */
+if (typeof ppOnKindChange === 'function') ppOnKindChange(ghUI);
+else (window.ppKindChangeHooks = window.ppKindChangeHooks || []).push(ghUI);

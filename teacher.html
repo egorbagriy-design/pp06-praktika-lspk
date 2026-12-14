@@ -2,8 +2,8 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Универсальный конфигуратор производственной практики</title>
-<link rel="stylesheet" href="style.css?v=20261213b">
+<title>Конфигуратор практики — учебная или производственная</title>
+<link rel="stylesheet" href="style.css?v=20261214a">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 </head>
@@ -23,15 +23,15 @@
 
 <div id="taApp">
 <header>
-  <h1>Универсальный конфигуратор практики</h1>
-  <p>Импортируйте график любой практики и рассчитайте тематический план и нагрузку преподавателей</p>
-<nav class="pp06-header-nav no-print"><a class="pp06-nav-secondary pp06-nav-portal" href="production/index.html">← Все практики</a></nav></header>
+  <h1>Конфигуратор практики</h1>
+  <p>Один кабинет для обеих практик: загрузите готовый график или его JSON-копию, укажите вид практики и рассчитайте нагрузку преподавателей</p>
+<nav class="pp06-header-nav no-print"><a class="pp06-nav-secondary pp06-nav-portal" id="portalLink" href="index.html">← Все практики</a></nav></header>
 <main>
 <section class="box no-print">
   <h2>1. Исходный график практики</h2>
-  <p class="muted">Загрузите исходный график в DOCX, PDF, XLSX, CSV, TSV, TXT или JSON. Данные будут извлечены в таблицу, которую можно проверить и скорректировать до расчёта. Старый формат DOC предварительно сохраните как DOCX. Для чтения PDF и XLSX требуется подключение к интернету; DOCX и CSV можно обрабатывать локально.</p>
+  <p class="muted">Загрузите исходный график в DOCX, PDF, XLSX, CSV, TSV, TXT или JSON. Данные будут извлечены в таблицу, которую можно проверить и скорректировать до расчёта. Старый формат DOC предварительно сохраните как DOCX. Для чтения PDF и XLSX требуется подключение к интернету; DOCX и CSV можно обрабатывать локально. Если график уже распределён по преподавателям, подгрузите готовый файл JSON кнопкой «Загрузить готовый график (JSON)» ниже — объём часов может быть любым.</p>
   <h3>Вид практики</h3>
-  <p class="muted">Укажите вид практики до публикации: от него зависят заголовки всех документов (календарный график, тематический план, ведомость, табель) и раздел портала, где практика появится у студентов — «Учебная практика» или «Производственная практика».</p>
+  <p class="muted">Кабинет универсальный: вид практики — единственная настройка, которая отличает учебную практику от производственной. От вида зависят заголовки всех документов (календарный график, тематический план, ведомость, табель), файл публикации и раздел портала, где практика появится у студентов.</p>
   <div class="toolbar" role="group" aria-label="Вид практики">
     <button id="btnKindProduction" aria-pressed="false" onclick="setPracticeKind('production')">Производственная практика</button>
     <button id="btnKindStud" aria-pressed="false" onclick="setPracticeKind('stud')">Учебная практика</button>
@@ -61,7 +61,7 @@
     <button class="alt" onclick="exportScheduleJson()">Выгрузить готовый график (JSON)</button>
     <label class="pill">Загрузить готовый график (JSON) <input id="scheduleJsonFile" type="file" accept=".json" onchange="importScheduleJson(this.files[0])" style="width:230px"></label>
   </div>
-  <p class="muted">Готовый график в JSON — это рабочая копия плана: дни, темы, часы и назначения преподавателей. Выгрузите его один раз и подгружайте вместо повторного разбора DOCX: темы и часы берутся из файла как есть, ничего не пересчитывается. Подходит и утверждённая конфигурация <b>PP06_CONFIG</b>.</p>
+  <p class="muted">Готовый график в JSON — это рабочая копия плана: дни, темы, часы и назначения преподавателей. Выгрузите его один раз и подгружайте вместо повторного разбора DOCX: темы и часы берутся из файла как есть, ничего не пересчитывается. Принимаются <b>PP06_SCHEDULE</b>, <b>PP06_CONFIG</b>, <b>UPPM05_CONFIG</b> и <b>UPPM05_SCHEDULE</b> — вид практики берётся из файла, объём часов любой.</p>
   <div id="importMapping" class="hidden">
     <h3>Проверка распознанной таблицы</h3>
     <p class="muted">Проверьте строки и при необходимости выберите столбцы с датой, темой и количеством часов. Для расчёта требуется дата, тема и часы по каждой строке либо дата и часы с названием работы.</p>
@@ -253,8 +253,8 @@
 </section>
 </div>
 
-<script src="pp-data.js?v=20261213b"></script>
-<script src="teacher-auth.js?v=20261213b"></script>
-<script src="teacher.js?v=20261213b"></script>
-<script src="github-publish.js?v=20261213b"></script>
+<script src="pp-data.js?v=20261214a"></script>
+<script src="teacher-auth.js?v=20261214a"></script>
+<script src="teacher.js?v=20261214a"></script>
+<script src="github-publish.js?v=20261214a"></script>
 </body></html>
