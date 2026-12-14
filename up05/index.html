@@ -71,7 +71,7 @@ hydrate();
 function showTab(t){tab=t;document.querySelectorAll("#nav button").forEach(b=>b.classList.toggle("active",b.dataset.tab===t));render()}
 document.querySelectorAll("#nav button").forEach(b=>b.onclick=()=>b.dataset.tab==="preview"?openPreview():showTab(b.dataset.tab));
 function render(){const app=$("app");if(tab==="profile")app.innerHTML=profileView();else if(tab==="topics")app.innerHTML=topicsView();else if(tab==="diary")app.innerHTML=diaryView();else if(tab==="final")app.innerHTML=finalView();else app.innerHTML=docsView();bindView()}
-function profileView(){return `<h2>Профиль студента и загрузка графика</h2><p class="intro">График I семестра для И2Б: 15–28.12.2026 (72 часа). Даты II семестра пока не утверждены. Загрузите JSON графика соответствующего семестра; даты автоматически попадут в тематический план и ежедневные отчёты.</p>
+function profileView(){return `<h2>Профиль студента и загрузка графика</h2><p class="intro">График I семестра для И2Б: 15–28.12.2026 (72 часа). Даты II семестра пока не утверждены. Загрузите JSON графика: подходит файл универсального конфигуратора преподавателя (UPPM05_CONFIG, UPPM05_SCHEDULE, PP06_CONFIG, PP06_SCHEDULE). Файл на один семестр применяется к выбранному семестру, график на всю практику (144 часа) делится между семестрами. Даты автоматически попадут в тематический план и ежедневные отчёты.</p>
 <div class="grid2"><div><label>ФИО студента</label><input id="student" value="${esc(state.student)}"></div><div><label>Группа</label><input id="group" value="${esc(state.group)}"></div><div><label>Курс</label><input id="course" value="${esc(state.course)}"></div><div><label>Специальность</label><input id="specialty" value="${esc(state.specialty)}"></div></div>
 <section class="project-theme-panel" style="margin-top:18px;padding:16px;border:2px solid #2b67a5;border-radius:12px;background:#f7fbff">
 <h3 style="margin:0 0 8px;color:#183653">ВЫБОР СКВОЗНОЙ ТЕМЫ ИНДИВИДУАЛЬНОГО ПРОЕКТА</h3>
@@ -153,12 +153,21 @@ if($("importBackup"))$("importBackup").onclick=()=>$("backupFile").click();
 if($("backupFile"))$("backupFile").onchange=async()=>{try{let f=$("backupFile").files[0];if(!f)return;let o=JSON.parse(await f.text());if(!o||!o.daily||!o.schedule)throw Error("Этот JSON не является резервной копией кабинета.");if(!confirm("Восстановить резервную копию с заменой текущих данных?"))return;Object.assign(state,o);persist();statusMsg="✓ Резервная копия восстановлена.";render()}catch(e){statusMsg="⚠ Ошибка резервного импорта: "+e.message;alert(statusMsg);render()}};
 if($("diarySemester"))$("diarySemester").onchange=()=>{state.diarySemester=$("diarySemester").value;let first=TOPICS.find(t=>t.sem===Number(state.diarySemester));if(first)currentTopic=first.n;persist();render()};if($("openDiaryTopic"))$("openDiaryTopic").onclick=()=>openDiary(Number($("diarySelect").value))}
 async function hashReviewPassword(password){const bytes=new TextEncoder().encode(password);const digest=await crypto.subtle.digest("SHA-256",bytes);return Array.from(new Uint8Array(digest)).map(b=>b.toString(16).padStart(2,"0")).join("")}
+const UP05_SCHEDULE_TYPES=["UPPM05_CONFIG","UPPM05_SCHEDULE","PP06_CONFIG","PP06_SCHEDULE"];
 async function applyScheduleJSON(){const file=$("scheduleFile").files[0],sem=Number($("semesterImport").value);if(!file){statusMsg="⚠ Файл JSON не выбран. Выберите файл и нажмите «Принять и применить JSON».";alert(statusMsg);render();return}
 try{let o=JSON.parse(await file.text());if(!o||typeof o!=="object")throw Error("JSON должен быть объектом.");let days=o.days||o.calendarDays||o.scheduleDays;if(!Array.isArray(days)||!days.length)throw Error("В JSON не найден массив days с датами и часами.");
 let normalized=days.map((d,i)=>{let date=d.date||d.fullDate||d.дата;if(!date)throw Error("У записи дня №"+(i+1)+" отсутствует поле date.");let hours=Number(d.hours??d.hourCount??d.часы);if(!(hours>0))throw Error("У даты "+date+" не указано положительное количество часов.");return {date:formatDate(date),hours,supervisor:extractSupervisor(d)}});
-let expected=72,total=normalized.reduce((a,d)=>a+d.hours,0);if(total!==expected)throw Error("Сумма часов в JSON = "+total+", для выбранного семестра ожидается 72. Данные не применены. Выберите корректный JSON графика.");
-if(o.type&&o.type!=="PP06_SCHEDULE"&&!o.days)throw Error("Неподдерживаемый тип графика: "+o.type);
-state.schedule[sem]=normalized;state.semesterImport=String(sem);persist();statusMsg="✓ График применён: "+normalized.length+" дат, "+total+" часов, семестр "+sem+". Даты распределены по темам последовательностью утверждённых часов.";render()
+let total=normalized.reduce((a,d)=>a+d.hours,0);
+if(o.type&&!UP05_SCHEDULE_TYPES.includes(o.type))throw Error("Неподдерживаемый тип графика: "+o.type+". Ожидается один из "+UP05_SCHEDULE_TYPES.join(", ")+".");
+/* График на всю практику (144 часа) делится между семестрами: в первый идут дни,
+   накопленная сумма которых ещё меньше 72 часов, остальные — во второй. Файл на
+   один семестр применяется к выбранному семестру как есть. */
+if(total>72){let acc=0,first=[],second=[];normalized.forEach(d=>{if(acc<72){first.push(d);acc+=d.hours}else second.push(d)});
+state.schedule[1]=first;state.schedule[2]=second;
+statusMsg="✓ График применён: "+first.length+" дат ("+acc+" часов) в семестр 1 и "+second.length+" дат ("+(total-acc)+" часов) в семестр 2. Даты распределены по темам последовательностью утверждённых часов."}
+else{state.schedule[sem]=normalized;
+statusMsg="✓ График применён: "+normalized.length+" дат, "+total+" часов, семестр "+sem+(total!==72?" (для семестра ожидается 72 часа)":"")+". Даты распределены по темам последовательностью утверждённых часов."}
+state.semesterImport=String(sem);persist();render()
 }catch(e){statusMsg="⚠ JSON не применён: "+e.message;alert(statusMsg);render()}}
 function extractSupervisor(day){
  const scalarKeys=['lastInstructor','lastTeacher','lastSupervisor','lastLeader','responsible','responsiblePerson','teacher','instructor','supervisor',' руководитель','руководитель','преподаватель','эксперт','ведущий'];
