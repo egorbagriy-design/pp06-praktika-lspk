@@ -45,6 +45,9 @@ table{width:100%;border-collapse:collapse;margin:10px 0;font-size:11px}th,td{bor
 /* Навигация портала: возврат к списку практик (добавлено интеграцией, содержимое кабинета не изменено). */
 .cabinet-portal-link{display:inline-block;margin:0 0 12px;padding:8px 14px;border-radius:9px;background:#1a73e8;color:#fff;text-decoration:none;font-size:13.5px;font-weight:600}
 .cabinet-portal-link:hover{background:#1558b0}
+
+.daily-table{width:100%;border-collapse:collapse;margin:8px 0}
+.daily-table td{border:1px solid #cbd7e2;padding:5px 7px;font-size:12px;vertical-align:top}
 </style></head>
 <body>
 <header><h1>ПП.05 · Личный кабинет производственной практики</h1><p>ПМ.05 «Проектирование и разработка информационных систем» · 09.02.07 · группа ИБ · 180 академических часов · календарные даты появятся после загрузки JSON-графика</p><div class="backup-alert">⚠ ОБЯЗАТЕЛЬНО сохраняйте резервный JSON регулярно, чтобы не потерять заполненную производственную практику. Нажмите «Скачать резервный JSON» и храните файл отдельно.</div></header>
@@ -83,11 +86,15 @@ const state={student:"",group:"ИБ",course:"2",specialty:"09.02.07 Информ
 let tab="profile",currentTopic=1,currentDate=(state.schedule[1]||[])[0]?.date||"",statusMsg="";
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-function persist(){localStorage.setItem("PP05_PM05_PRODUCTION_CABINET",JSON.stringify(state))}
+
+let storageWarned=false;
+function storageFailed(e){if(storageWarned)return;storageWarned=true;alert("Не удалось сохранить данные в браузере: хранилище переполнено (обычно из-за большого числа скриншотов). Освободите место или выгрузите резервный JSON.");}
+function persist(){try{localStorage.setItem("PP05_PM05_PRODUCTION_CABINET",JSON.stringify(state))}catch(e){storageFailed(e)}}
+
 function hydrate(){try{let x=JSON.parse(localStorage.getItem("PP05_PM05_PRODUCTION_CABINET")||"null");if(x)Object.assign(state,x)}catch{}}
 hydrate();
 if(!state.scheduleImported){state.schedule={1:[],2:[]};currentDate="";}
-function showTab(t){tab=t;document.querySelectorAll("#nav button").forEach(b=>b.classList.toggle("active",b.dataset.tab===t));render()}
+function showTab(t){if(typeof saveDiaryDraft==="function")saveDiaryDraft();tab=t;document.querySelectorAll("#nav button").forEach(b=>b.classList.toggle("active",b.dataset.tab===t));render()}
 document.querySelectorAll("#nav button").forEach(b=>b.onclick=()=>b.dataset.tab==="preview"?openPreview():showTab(b.dataset.tab));
 function render(){const app=$("app");if(tab==="profile")app.innerHTML=profileView();else if(tab==="topics")app.innerHTML=topicsView();else if(tab==="diary")app.innerHTML=diaryView();else if(tab==="final")app.innerHTML=finalView();else app.innerHTML=docsView();bindView()}
 function profileView(){return `<h2>Профиль студента и загрузка графика</h2><p class="intro">Календарные даты и руководители пока не заданы. Даты появятся после загрузки утверждённого JSON-графика производственной практики. Руководителей можно внести в профиль ниже.</p>
@@ -167,7 +174,7 @@ function getSegmentsForDate(date){
  }
  return segments;
 }
-function openDiaryDate(date){currentDate=date;tab="diary";document.querySelectorAll("#nav button").forEach(b=>b.classList.toggle("active",b.dataset.tab==="diary"));renderDiaryDate()}
+function openDiaryDate(date){if(typeof saveDiaryDraft==="function")saveDiaryDraft();currentDate=date;tab="diary";document.querySelectorAll("#nav button").forEach(b=>b.classList.toggle("active",b.dataset.tab==="diary"));renderDiaryDate()}
 function openDiary(n){const t=TOPICS.find(x=>x.n===n);const dates=t?getDatesForTopic(t):[];if(dates.length)openDiaryDate(dates[0]);else{tab="diary";render()}}
 function dailyTableEditor(date,tb){if(!tb||!tb.rows||!tb.cols)return `<p class="intro">Таблица пока не добавлена.</p>`;let cells=tb.cells||[];let out='<table><tbody>';for(let r=0;r<tb.rows;r++){out+='<tr>';for(let c=0;c<tb.cols;c++)out+=`<td><input data-daily-cell="${r},${c}" value="${esc(cells[r]?.[c]||"")}" placeholder="Ячейка ${r+1}.${c+1}"></td>`;out+='</tr>'}return out+'</tbody></table>'}
 function renderDiaryDate(){
@@ -188,13 +195,27 @@ function renderDiaryDate(){
  <div class="row"><button class="primary" id="saveDayReport">Сохранить отчёт за ${esc(currentDate)}</button><button onclick="showTab('topics')">← К календарным заданиям</button><button onclick="showTab('diary')">← Выбрать другую дату</button></div>`;
  bindDiaryDate();
 }
-function bindDiaryDate(){
- const f=$("dayPhotoFile");f.onchange=async()=>{let arr=state.photos[currentDate]||[];for(const file of f.files){if(!file.type.startsWith("image/")){alert("Выбранный файл не является изображением.");continue}let data=await new Promise((res,rej)=>{let rd=new FileReader();rd.onload=()=>res(rd.result);rd.onerror=rej;rd.readAsDataURL(file)});arr.push({data,caption:file.name})}state.photos[currentDate]=arr;persist();renderDiaryDate()};
- $("makeDayTable").onclick=()=>{let rows=Math.min(25,Math.max(1,Number($("dayTableRows").value)||1)),cols=Math.min(12,Math.max(1,Number($("dayTableCols").value)||1)),old=state.dailyTables?.[currentDate]||{cells:[]},cells=Array.from({length:rows},(_,r)=>Array.from({length:cols},(_,c)=>old.cells?.[r]?.[c]||""));state.dailyTables=state.dailyTables||{};state.dailyTables[currentDate]={rows,cols,cells};persist();$("dayTableEditor").innerHTML=dailyTableEditor(currentDate,state.dailyTables[currentDate]);};
- $("removeDayTable").onclick=()=>{state.dailyTables=state.dailyTables||{};delete state.dailyTables[currentDate];persist();$("dayTableEditor").innerHTML="<p class='intro'>Таблица удалена.</p>";};
- $("saveDayReport").onclick=()=>{state.dailyByDate[currentDate]={actions:$("dayActions").value,result:$("dayResult").value,problems:$("dayProblems").value,conclusion:$("dayConclusion").value};[...document.querySelectorAll("[data-day-caption]")].forEach(inp=>{let i=Number(inp.dataset.dayCaption);if(state.photos[currentDate]?.[i])state.photos[currentDate][i].caption=inp.value});let cells=[...document.querySelectorAll("[data-daily-cell]")];if(cells.length){let tb=state.dailyTables?.[currentDate];cells.forEach(inp=>{let [r,c]=inp.dataset.dailyCell.split(",").map(Number);tb.cells[r][c]=inp.value})}persist();alert("Дневной отчёт за "+currentDate+" сохранён.");};
+/* Черновик дневного отчёта: поля, подписи фото и ячейки таблицы пишутся в состояние
+   сразу, чтобы перерисовка панели (добавление фото, таблица, смена даты) не стирала набранное. */
+function saveDiaryDraft(){
+ if(!$("dayActions")||!$("dayResult")||!$("dayProblems")||!$("dayConclusion"))return;
+ state.dailyByDate[currentDate]={actions:$("dayActions").value,result:$("dayResult").value,problems:$("dayProblems").value,conclusion:$("dayConclusion").value};
+ const ps=state.photos[currentDate];
+ document.querySelectorAll("[data-day-caption]").forEach(inp=>{const i=Number(inp.dataset.dayCaption);if(ps&&ps[i])ps[i].caption=inp.value});
+ const tb=state.dailyTables?.[currentDate];
+ if(tb&&Array.isArray(tb.cells))document.querySelectorAll("[data-daily-cell]").forEach(inp=>{const [r,c]=inp.dataset.dailyCell.split(",").map(Number);(tb.cells[r]=tb.cells[r]||[])[c]=inp.value});
+ persist();
 }
-function removeDailyPhoto(i){if(state.photos[currentDate]){state.photos[currentDate].splice(i,1);persist();renderDiaryDate()}}
+let dailySaveTimer=null;
+function scheduleDailySave(){clearTimeout(dailySaveTimer);dailySaveTimer=setTimeout(saveDiaryDraft,400)}
+
+function bindDiaryDate(){
+ const f=$("dayPhotoFile");["dayActions","dayResult","dayProblems","dayConclusion"].forEach(k=>{const el=$(k);if(el)el.oninput=()=>scheduleDailySave()});document.querySelectorAll("[data-daily-cell],[data-day-caption]").forEach(el=>el.oninput=()=>scheduleDailySave());f.onchange=async()=>{saveDiaryDraft();let arr=state.photos[currentDate]||[];for(const file of f.files){if(!file.type.startsWith("image/")){alert("Выбранный файл не является изображением.");continue}let data=await new Promise((res,rej)=>{let rd=new FileReader();rd.onload=()=>res(rd.result);rd.onerror=rej;rd.readAsDataURL(file)});arr.push({data,caption:file.name})}state.photos[currentDate]=arr;persist();renderDiaryDate()};
+ $("makeDayTable").onclick=()=>{saveDiaryDraft();let rows=Math.min(25,Math.max(1,Number($("dayTableRows").value)||1)),cols=Math.min(12,Math.max(1,Number($("dayTableCols").value)||1)),old=state.dailyTables?.[currentDate]||{cells:[]},cells=Array.from({length:rows},(_,r)=>Array.from({length:cols},(_,c)=>old.cells?.[r]?.[c]||""));state.dailyTables=state.dailyTables||{};state.dailyTables[currentDate]={rows,cols,cells};persist();$("dayTableEditor").innerHTML=dailyTableEditor(currentDate,state.dailyTables[currentDate]);};
+ $("removeDayTable").onclick=()=>{saveDiaryDraft();state.dailyTables=state.dailyTables||{};delete state.dailyTables[currentDate];persist();$("dayTableEditor").innerHTML="<p class='intro'>Таблица удалена.</p>";};
+ $("saveDayReport").onclick=()=>{clearTimeout(dailySaveTimer);saveDiaryDraft();alert("Дневной отчёт за "+currentDate+" сохранён.");};
+}
+function removeDailyPhoto(i){saveDiaryDraft();if(state.photos[currentDate]){state.photos[currentDate].splice(i,1);persist();renderDiaryDate()}}
 function mandatoryGuidance(t){return `<div class="taskbox"><h3>Что обязательно должно быть отражено в работе</h3><ul>${(t.requirements||[]).map(x=>`<li>${esc(x)}</li>`).join("")}</ul><p><b>Ожидаемый результат:</b> ${esc(t.deliver||"Материалы индивидуального проекта и доказательства выполнения.")}</p></div>`}
 function renderDiaryTopic(){let t=TOPICS.find(x=>x.n===currentTopic),v=state.daily[t.n]||{actions:"",result:"",problems:"",conclusion:""};let photos=state.photos[t.n]||[];let tb=state.tables[t.n]||{rows:3,cols:3,cells:[]};$("app").innerHTML=`<h2>Дневной отчёт · тема ${t.n}</h2><p class="intro">${esc(t.title)} · ${t.hours} часов · дата: ${getDatesForTopic(t).map(esc).join(", ")||"из графика JSON не назначена"}</p>
 ${mandatoryGuidance(t)}
@@ -243,12 +264,12 @@ function buildDailyReports(){
  return intervals.map((day,dayIndex)=>{
   const v=state.dailyByDate[day.date]||{};
   const tasksHtml=day.segments.map(({t,hours})=>`<section style="margin:10px 0"><h3>Задание № ${t.n} · диапазон ${esc(t.range)} <small>(${hours} академ. ч. по графику)</small></h3><p><b>Вид работы:</b> ${esc(t.title)}</p><p><b>Задание на день:</b> ${esc(t.tasks)}</p><p><b>Обязательно отразить:</b></p><ul>${t.requirements.map(x=>`<li>${esc(x)}</li>`).join("")}</ul><p><b>Ожидаемый результат:</b> ${esc(t.deliver)}</p></section>`).join("");
-  const tb=state.dailyTables?.[day.date];const printableTable=tb&&tb.rows&&tb.cols?`<h2>Таблица дневного отчёта</h2><table>${Array.from({length:tb.rows},(_,r)=>`<tr>${Array.from({length:tb.cols},(_,c)=>`<td>${esc(tb.cells?.[r]?.[c]||"")}</td>`).join("")}</tr>`).join("")}</table>`:"";return `<div class="paper"><p class="center">Дата: ${esc(day.date)} · День практики № ${dayIndex+1} · ${day.hours} академических часов</p><h1>ОТЧЁТ ПО ПРОИЗВОДСТВЕННОЙ ПРАКТИКЕ · ПМ.05</h1><p><b>Студент(ка):</b> ${esc(state.student||"________________________________")} · <b>группа:</b> ${esc(state.group||"ИБ")} · <b>курс:</b> ${esc(state.course||"2")}</p><p><b>Организация:</b> ${esc(state.organizationName||"________________________________")}</p><p><b>Сквозная тема проекта:</b> ${esc(state.crossTheme||"________________________________")}</p>${tasksHtml}${dailyFields(v)}${printableTable}${dailyPhotos(day.date)}<p class="signature">Дата: ${esc(day.date)} · Подпись студента __________ · Подпись руководителя __________</p></div>`;
+  const tb=state.dailyTables?.[day.date];const printableTable=tb&&tb.rows&&tb.cols?`<h2>Таблица дневного отчёта</h2><table class="daily-table">${Array.from({length:tb.rows},(_,r)=>`<tr>${Array.from({length:tb.cols},(_,c)=>`<td>${esc(tb.cells?.[r]?.[c]||"")}</td>`).join("")}</tr>`).join("")}</table>`:"";return `<div class="paper"><p class="center">Дата: ${esc(day.date)} · День практики № ${dayIndex+1} · ${day.hours} академических часов</p><h1>ОТЧЁТ ПО ПРОИЗВОДСТВЕННОЙ ПРАКТИКЕ · ПМ.05</h1><p><b>Студент(ка):</b> ${esc(state.student||"________________________________")} · <b>группа:</b> ${esc(state.group||"ИБ")} · <b>курс:</b> ${esc(state.course||"2")}</p><p><b>Организация:</b> ${esc(state.organizationName||"________________________________")}</p><p><b>Сквозная тема проекта:</b> ${esc(state.crossTheme||"________________________________")}</p>${tasksHtml}${dailyFields(v)}${printableTable}${dailyPhotos(day.date)}<p class="signature">Дата: ${esc(day.date)} · Подпись студента __________ · Подпись руководителя __________</p></div>`;
  }).join("");
 }
 function dailyFields(v){return `<h3>Содержание отчёта / выполненные действия</h3><p>${esc(v.actions||"________________________________________________________________")}</p><h3>Результат выполнения</h3><p>${esc(v.result||"________________________________________________________________")}</p><h3>Затруднения и способы решения</h3><p>${esc(v.problems||"________________________________________________________________")}</p><h3>Вывод</h3><p>${esc(v.conclusion||"________________________________________________________________")}</p>`}
 function dailyPhotos(n){const photos=state.photos[n]||[];return photos.map(p=>`<figure><img src="${p.data}" style="max-width:90%;max-height:65mm"><figcaption>${esc(p.caption)}</figcaption></figure>`).join("")}
-function openPreview(){if(tab==="final")document.querySelectorAll("[id^='final_']").forEach(el=>{state.final[el.id.slice(6)]=el.value});persist();$("previewPages").innerHTML=makeDocuments();$("previewRoot").classList.remove("hidden")}
+function openPreview(){if(typeof saveDiaryDraft==="function")saveDiaryDraft();if(tab==="final")document.querySelectorAll("[id^='final_']").forEach(el=>{state.final[el.id.slice(6)]=el.value});persist();$("previewPages").innerHTML=makeDocuments();$("previewRoot").classList.remove("hidden")}
 function closePreview(){$("previewRoot").classList.add("hidden")}
 function makeDocuments(){
  const student=esc(state.student||"________________________________"),group=esc(state.group||"ИБ"),course=esc(state.course||"2"),spec=esc(state.specialty||"09.02.07 Информационные системы и программирование");
@@ -299,4 +320,4 @@ function makeDocuments(){
  return coverDiary+cert+timesheet+plan+attestation+evalSheet+infoCard+reportsCover+buildDailyReports()+finalCover+finalReport;
 }
 render();
-</script></body></html>
+</script><script>addEventListener("beforeunload",function(){try{if(typeof saveDiaryDraft==="function")saveDiaryDraft()}catch(e){}});document.addEventListener("visibilitychange",function(){if(document.visibilityState==="hidden"&&typeof saveDiaryDraft==="function")saveDiaryDraft()});</script></body></html>

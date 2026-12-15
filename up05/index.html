@@ -36,6 +36,9 @@ table{width:100%;border-collapse:collapse;margin:10px 0;font-size:11px}th,td{bor
 .date-task p{margin:8px 0;color:#334155}
 .date-task button{font-size:12px;margin-top:5px}
 .backup-alert{margin:10px 0 0;padding:10px 14px;border:1px solid #e0a33b;border-left:5px solid #e0a33b;border-radius:8px;background:#fff3d8;color:#593d0b;font-weight:700;font-size:13px;line-height:1.45}.profile-backup{margin:12px 0 14px}
+/* Таблица отчёта в печатных документах (добавлено интеграцией). */
+.daily-table{width:100%;border-collapse:collapse;margin:8px 0}
+.daily-table td{border:1px solid #cbd7e2;padding:5px 7px;font-size:12px;vertical-align:top}
 /* Навигация портала: возврат к списку практик (добавлено интеграцией, содержимое кабинета не изменено). */
 .cabinet-portal-link{display:inline-block;margin:0 0 12px;padding:8px 14px;border-radius:9px;background:#1a73e8;color:#fff;text-decoration:none;font-size:13.5px;font-weight:600}
 .cabinet-portal-link:hover{background:#1558b0}
@@ -65,11 +68,24 @@ const state={student:"",group:"И2Б",course:"2",specialty:"09.02.07 Инфор�
 let tab="profile",currentTopic=1,statusMsg="";
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-function persist(){localStorage.setItem("UP05_PM05_CABINET_2026_27",JSON.stringify(state))}
+function persist(){
+ try{localStorage.setItem("UP05_PM05_CABINET_2026_27",JSON.stringify(state))}
+ catch(e){storageFailed(e)}
+}
+/* Хранилище браузера около 5 МБ: скриншоты в base64 быстро его заполняют.
+   Предупреждаем один раз за сессию, чтобы не блокировать ввод. */
+let storageWarned=false;
+function storageFailed(e){
+ if(storageWarned)return;storageWarned=true;
+ statusMsg="⚠ Не удалось сохранить данные: хранилище браузера переполнено. Скачайте резервный JSON и удалите часть скриншотов.";
+ try{alert("Не удалось сохранить данные: хранилище браузера переполнено (около 5 МБ).\n\nСкачайте резервный JSON кнопкой «Скачать резервный JSON» и удалите часть скриншотов или перенесите работу на другой компьютер.\n\nПоследний ввод останется в поле, но при закрытии страницы пропадёт.")}catch(x){}
+}
 function hydrate(){try{let x=JSON.parse(localStorage.getItem("UP05_PM05_CABINET_2026_27")||"null");if(x)Object.assign(state,x);}catch{}}
 hydrate();
-function showTab(t){tab=t;document.querySelectorAll("#nav button").forEach(b=>b.classList.toggle("active",b.dataset.tab===t));render()}
+function showTab(t){saveDiaryDraft();tab=t;document.querySelectorAll("#nav button").forEach(b=>b.classList.toggle("active",b.dataset.tab===t));render()}
 document.querySelectorAll("#nav button").forEach(b=>b.onclick=()=>b.dataset.tab==="preview"?openPreview():showTab(b.dataset.tab));
+addEventListener("beforeunload",()=>{try{saveDiaryDraft()}catch(e){}});
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden"){try{saveDiaryDraft()}catch(e){}}});
 function render(){const app=$("app");if(tab==="profile")app.innerHTML=profileView();else if(tab==="topics")app.innerHTML=topicsView();else if(tab==="diary")app.innerHTML=diaryView();else if(tab==="final")app.innerHTML=finalView();else app.innerHTML=docsView();bindView()}
 function profileView(){return `<h2>Профиль студента и загрузка графика</h2><p class="intro">График I семестра для И2Б: 15–28.12.2026 (72 часа). Даты II семестра пока не утверждены. Загрузите JSON графика: подходит файл универсального конфигуратора преподавателя (UPPM05_CONFIG, UPPM05_SCHEDULE, PP06_CONFIG, PP06_SCHEDULE). Файл на один семестр применяется к выбранному семестру, график на всю практику (144 часа) делится между семестрами. Даты автоматически попадут в тематический план и ежедневные отчёты.</p>
 <div class="grid2"><div><label>ФИО студента</label><input id="student" value="${esc(state.student)}"></div><div><label>Группа</label><input id="group" value="${esc(state.group)}"></div><div><label>Курс</label><input id="course" value="${esc(state.course)}"></div><div><label>Специальность</label><input id="specialty" value="${esc(state.specialty)}"></div></div>
@@ -124,7 +140,7 @@ function renderTopicDetail(){let t=TOPICS.find(x=>x.n===currentTopic);let dates=
 <div class="row"><button class="primary" onclick="openDiary(${t.n})">Открыть дневник по теме ${t.n} ↗</button><button onclick="showTab('topics')">← Назад к темам</button><button onclick="window.scrollTo({top:0,behavior:'smooth'})">↑ Наверх</button></div>`}
 function currentSemester(){return Number(state.diarySemester||state.semesterImport||1)}
 function getDatesForTopic(t){let sched=state.schedule[t.sem]||[];let topics=TOPICS.filter(x=>x.sem===t.sem);let start=topics.filter(x=>x.n<t.n).reduce((a,x)=>a+x.hours,0),end=start+t.hours,cur=0,arr=[];for(let d of sched){let a=cur,b=cur+d.hours;if(Math.max(a,start)<Math.min(b,end))arr.push(d.date);cur=b}return [...new Set(arr)]}
-function openDiary(n){currentTopic=n;tab="diary";renderDiaryTopic()}
+function openDiary(n){saveDiaryDraft();currentTopic=n;tab="diary";renderDiaryTopic()}
 function diaryView(){let sem=Number(state.diarySemester||state.semesterImport||1),visible=TOPICS.filter(t=>t.sem===sem);return `<h2>Дневник практики · ежедневные отчёты</h2><p class="intro">Отображаются отчёты только выбранного семестра. Даты и темы соответствуют утверждённому графику.</p><label>Семестр отчётов</label><select id="diarySemester"><option value="1" ${sem===1?"selected":""}>1 семестр</option><option value="2" ${sem===2?"selected":""}>2 семестр</option></select><label>Тема отчёта</label><select id="diarySelect">${visible.map(t=>`<option value="${t.n}" ${t.n===currentTopic?"selected":""}>Тема ${t.n} · ${esc(t.title)} (${t.hours} ч.)</option>`).join("")}</select><div class="row"><button class="primary" id="openDiaryTopic">Открыть отчет</button></div><div id="diaryDetail"></div>`}
 
 function mandatoryGuidance(t){
@@ -138,11 +154,25 @@ ${mandatoryGuidance(t)}
 <h3>Таблица отчёта (можно менять число строк и столбцов)</h3><div class="grid2"><div><label>Строки</label><input type="number" id="tableRows" min="1" max="20" value="${tb.rows}"></div><div><label>Столбцы</label><input type="number" id="tableCols" min="1" max="12" value="${tb.cols}"></div></div><div class="row"><button id="makeTable">Создать / изменить таблицу</button></div><div id="tableEditor">${tableEditor(tb)}</div>
 <div class="row"><button class="primary" id="saveDaily">Сохранить дневной отчёт</button><button onclick="openTopic(${t.n})">← К теории и заданиям темы</button><button onclick="showTab('topics')">← Все темы</button><button onclick="window.scrollTo({top:0,behavior:'smooth'})">↑ Наверх</button></div>`;bindDiary()}
 function tableEditor(tb){let cells=tb.cells||[];let out='<table><tbody>';for(let r=0;r<tb.rows;r++){out+='<tr>';for(let c=0;c<tb.cols;c++)out+=`<td><input data-cell="${r},${c}" value="${esc(cells[r]?.[c]||"")}" placeholder="Ячейка ${r+1}.${c+1}"></td>`;out+='</tr>'}return out+'</tbody></table>'}
-function bindDiary(){const f=$("photoFile");f.onchange=async()=>{let arr=state.photos[currentTopic]||[];for(let file of f.files){if(!file.type.startsWith("image/")){alert("Предупреждение: выбранный файл не является изображением.");continue}let data=await new Promise((res,rej)=>{let rd=new FileReader();rd.onload=()=>res(rd.result);rd.onerror=rej;rd.readAsDataURL(file)});arr.push({data,caption:file.name})}state.photos[currentTopic]=arr;persist();renderDiaryTopic()};
-$("makeTable").onclick=()=>{let rows=Math.min(20,Math.max(1,Number($("tableRows").value)||1)),cols=Math.min(12,Math.max(1,Number($("tableCols").value)||1)),old=state.tables[currentTopic]||{cells:[]},cells=Array.from({length:rows},(_,r)=>Array.from({length:cols},(_,c)=>old.cells?.[r]?.[c]||""));state.tables[currentTopic]={rows,cols,cells};$("tableEditor").innerHTML=tableEditor(state.tables[currentTopic])};
-$("saveDaily").onclick=()=>{let v={actions:$("actions").value,result:$("result").value,problems:$("problems").value,conclusion:$("conclusion").value};state.daily[currentTopic]=v;let captions=[...document.querySelectorAll("[data-caption]")];captions.forEach(inp=>{let i=Number(inp.dataset.caption);if(state.photos[currentTopic]?.[i])state.photos[currentTopic][i].caption=inp.value});let cells=[...document.querySelectorAll("[data-cell]")];if(cells.length){let tb=state.tables[currentTopic];cells.forEach(inp=>{let [r,c]=inp.dataset.cell.split(",").map(Number);tb.cells[r][c]=inp.value})}persist();alert("Дневной отчёт темы "+currentTopic+" сохранён в браузере.");};
+/* Черновик дневника: значения полей, подписи фото и ячейки таблицы пишутся
+   в состояние сразу, чтобы перерисовка панели (добавление фото, изменение
+   таблицы, смена вкладки) не стирала то, что студент уже набрал. */
+function saveDiaryDraft(){
+ if(!$("actions")||!$("result")||!$("problems")||!$("conclusion"))return;
+ state.daily[currentTopic]={actions:$("actions").value,result:$("result").value,problems:$("problems").value,conclusion:$("conclusion").value};
+ const ps=state.photos[currentTopic];
+ document.querySelectorAll("[data-caption]").forEach(inp=>{const i=Number(inp.dataset.caption);if(ps&&ps[i])ps[i].caption=inp.value});
+ const tb=state.tables[currentTopic];
+ if(tb&&Array.isArray(tb.cells))document.querySelectorAll("[data-cell]").forEach(inp=>{const [r,c]=inp.dataset.cell.split(",").map(Number);(tb.cells[r]=tb.cells[r]||[])[c]=inp.value});
+ persist();
 }
-function removePhoto(i){state.photos[currentTopic].splice(i,1);persist();renderDiaryTopic()}
+let dailySaveTimer=null;
+function scheduleDailySave(){clearTimeout(dailySaveTimer);dailySaveTimer=setTimeout(saveDiaryDraft,400)}
+function bindDiary(){const f=$("photoFile");["actions","result","problems","conclusion"].forEach(k=>{const el=$(k);if(el)el.oninput=()=>scheduleDailySave()});document.querySelectorAll("[data-cell],[data-caption]").forEach(el=>el.oninput=()=>scheduleDailySave());f.onchange=async()=>{saveDiaryDraft();let arr=state.photos[currentTopic]||[];for(let file of f.files){if(!file.type.startsWith("image/")){alert("Предупреждение: выбранный файл не является изображением.");continue}let data=await new Promise((res,rej)=>{let rd=new FileReader();rd.onload=()=>res(rd.result);rd.onerror=rej;rd.readAsDataURL(file)});arr.push({data,caption:file.name})}state.photos[currentTopic]=arr;persist();renderDiaryTopic()};
+$("makeTable").onclick=()=>{saveDiaryDraft();let rows=Math.min(20,Math.max(1,Number($("tableRows").value)||1)),cols=Math.min(12,Math.max(1,Number($("tableCols").value)||1)),old=state.tables[currentTopic]||{cells:[]},cells=Array.from({length:rows},(_,r)=>Array.from({length:cols},(_,c)=>old.cells?.[r]?.[c]||""));state.tables[currentTopic]={rows,cols,cells};$("tableEditor").innerHTML=tableEditor(state.tables[currentTopic])};
+$("saveDaily").onclick=()=>{clearTimeout(dailySaveTimer);saveDiaryDraft();alert("Дневной отчёт темы "+currentTopic+" сохранён в браузере.");};
+}
+function removePhoto(i){saveDiaryDraft();state.photos[currentTopic].splice(i,1);persist();renderDiaryTopic()}
 function bindView(){bindFinal();if($("crossTheme"))$("crossTheme").onchange=()=>{state.crossTheme=$("crossTheme").value;persist();let shown=$("selectedProjectTheme");if(shown)shown.textContent=state.crossTheme||"тема не выбрана";let mount=$("themeGuideMount");if(mount)mount.innerHTML=themeGuide(state.crossTheme)};if($("addCustomTheme"))$("addCustomTheme").onclick=()=>{let value=$("customTheme").value.trim();if(!value){alert("Введите название собственной темы.");return}if(PROJECT_THEMES.includes(value)||(state.customThemes||[]).includes(value)){alert("Такая тема уже есть в списке.");return}state.customThemes=state.customThemes||[];state.customThemes.push(value);state.crossTheme=value;persist();render();};if($("saveProfile"))$("saveProfile").onclick=()=>{["student","group","course","specialty","notes","crossTheme"].forEach(k=>state[k]=$(k).value);persist();statusMsg="✓ Профиль сохранён.";render()};
 if($("setReviewPassword"))$("setReviewPassword").onclick=async()=>{let pw=$("reviewPassword").value;if(pw.length<6){alert("Пароль должен содержать не менее 6 символов.");return}if(!confirm("Установить этот пароль для подтверждения проверки дней?"))return;state.reviewPasswordHash=await hashReviewPassword(pw);persist();$("reviewPassword").value="";$("passwordStatus").textContent="Пароль проверки установлен. Для отметки дня потребуется его ввод.";alert("Пароль проверки установлен.")};
 
@@ -151,7 +181,7 @@ if($("applyJSON"))$("applyJSON").onclick=applyScheduleJSON;
 if($("exportJSON"))$("exportJSON").onclick=()=>download("UP05_PM05_backup.json",JSON.stringify(state,null,2));
 if($("importBackup"))$("importBackup").onclick=()=>$("backupFile").click();
 if($("backupFile"))$("backupFile").onchange=async()=>{try{let f=$("backupFile").files[0];if(!f)return;let o=JSON.parse(await f.text());if(!o||!o.daily||!o.schedule)throw Error("Этот JSON не является резервной копией кабинета.");if(!confirm("Восстановить резервную копию с заменой текущих данных?"))return;Object.assign(state,o);persist();statusMsg="✓ Резервная копия восстановлена.";render()}catch(e){statusMsg="⚠ Ошибка резервного импорта: "+e.message;alert(statusMsg);render()}};
-if($("diarySemester"))$("diarySemester").onchange=()=>{state.diarySemester=$("diarySemester").value;let first=TOPICS.find(t=>t.sem===Number(state.diarySemester));if(first)currentTopic=first.n;persist();render()};if($("openDiaryTopic"))$("openDiaryTopic").onclick=()=>openDiary(Number($("diarySelect").value))}
+if($("diarySemester"))$("diarySemester").onchange=()=>{saveDiaryDraft();state.diarySemester=$("diarySemester").value;let first=TOPICS.find(t=>t.sem===Number(state.diarySemester));if(first)currentTopic=first.n;persist();render()};if($("openDiaryTopic"))$("openDiaryTopic").onclick=()=>openDiary(Number($("diarySelect").value))}
 async function hashReviewPassword(password){const bytes=new TextEncoder().encode(password);const digest=await crypto.subtle.digest("SHA-256",bytes);return Array.from(new Uint8Array(digest)).map(b=>b.toString(16).padStart(2,"0")).join("")}
 const UP05_SCHEDULE_TYPES=["UPPM05_CONFIG","UPPM05_SCHEDULE","PP06_CONFIG","PP06_SCHEDULE"];
 async function applyScheduleJSON(){const file=$("scheduleFile").files[0],sem=Number($("semesterImport").value);if(!file){statusMsg="⚠ Файл JSON не выбран. Выберите файл и нажмите «Принять и применить JSON».";alert(statusMsg);render();return}
@@ -190,7 +220,7 @@ function buildDailyReports(){
  const sem=currentSemester(),sched=state.schedule[sem]||[],semTopics=TOPICS.filter(t=>t.sem===sem);
  if(!sched.length)return semTopics.map(t=>{
   const v=state.daily[t.n]||{};
-  return `<div class="paper"><p class="center">Дата выполнения практики: __________________</p><h1>ОТЧЁТ ПО УЧЕБНОЙ ПРАКТИКЕ · ТЕМА ${t.n}</h1><p><b>Тема:</b> ${esc(t.title)}</p><p><b>Задание:</b> ${esc(t.tasks)}</p>${dailyFields(v)}${dailyPhotos(t.n)}<p class="signature">Дата: __________ · Подпись студента __________</p></div>`;
+  return `<div class="paper"><p class="center">Дата выполнения практики: __________________</p><h1>ОТЧЁТ ПО УЧЕБНОЙ ПРАКТИКЕ · ТЕМА ${t.n}</h1><p><b>Тема:</b> ${esc(t.title)}</p><p><b>Задание:</b> ${esc(t.tasks)}</p>${dailyFields(v)}${dailyTable(t.n)}${dailyPhotos(t.n)}<p class="signature">Дата: __________ · Подпись студента __________</p></div>`;
  }).join("");
  let total=0, intervals=[];
  for(const d of sched){const begin=total,end=total+d.hours;let cursor=0,segments=[];
@@ -201,15 +231,16 @@ function buildDailyReports(){
  return intervals.map((day,dayIndex)=>{
   const segmentReports=day.segments.map(({t,hours})=>{
    const v=state.daily[t.n]||{};
-   return `<section style="margin:10px 0"><h3>Тема ${t.n} · ${esc(t.title)} <small>(${hours} ч. по графику)</small></h3><p><b>Задание на день:</b> ${esc(t.tasks)}</p>${dailyFields(v)}</section>`;
+   return `<section style="margin:10px 0"><h3>Тема ${t.n} · ${esc(t.title)} <small>(${hours} ч. по графику)</small></h3><p><b>Задание на день:</b> ${esc(t.tasks)}</p>${dailyFields(v)}${dailyTable(t.n)}</section>`;
   }).join("");
   const themeSummary=day.segments.map(s=>`${s.t.n}. ${esc(s.t.title)}`).join("; ");
   return `<div class="paper"><p class="center">Дата: ${esc(day.date)} · День практики № ${dayIndex+1}</p><h1>ОТЧЁТЫ ПО УЧЕБНОЙ ПРАКТИКЕ</h1><p><b>ПМ.05:</b> Проектирование и разработка информационных систем</p><p><b>Тема дня:</b> ${themeSummary}</p>${segmentReports}${day.segments.length?dailyPhotos(day.segments[0].t.n):""}<p class="signature">Дата: ${esc(day.date)} · Подпись студента __________</p> </div>`;
  }).join("");
 }
 function dailyFields(v){return `<h3>Содержание отчёта / выполненные действия</h3><p>${esc(v.actions||"________________________________________________________________")}</p><h3>Результат выполнения</h3><p>${esc(v.result||"________________________________________________________________")}</p><h3>Затруднения и способы решения</h3><p>${esc(v.problems||"________________________________________________________________")}</p><h3>Вывод</h3><p>${esc(v.conclusion||"________________________________________________________________")}</p>`}
+function dailyTable(n){const tb=state.tables[n];if(!tb||!Array.isArray(tb.cells)||!tb.rows||!tb.cols)return "";const body=tb.cells.slice(0,tb.rows).map(r=>`<tr>${Array.from({length:tb.cols},(_,c)=>`<td>${esc((r&&r[c])||"")}</td>`).join("")}</tr>`).join("");return `<h3>Таблица отчёта</h3><table class="daily-table"><tbody>${body}</tbody></table>`}
 function dailyPhotos(n){const photos=state.photos[n]||[];return photos.map(p=>`<figure><img src="${p.data}" style="max-width:90%;max-height:65mm"><figcaption>${esc(p.caption)}</figcaption></figure>`).join("")}
-function openPreview(){if(tab==="final"){Object.keys(state.final).forEach(k=>{let el=$("final_"+k);if(el)state.final[k]=el.value})}persist();$("previewPages").innerHTML=makeDocuments();$("previewRoot").classList.remove("hidden")}
+function openPreview(){saveDiaryDraft();if(tab==="final"){Object.keys(state.final).forEach(k=>{let el=$("final_"+k);if(el)state.final[k]=el.value})}persist();$("previewPages").innerHTML=makeDocuments();$("previewRoot").classList.remove("hidden")}
 function closePreview(){$("previewRoot").classList.add("hidden")}
 function makeDocuments(){let student=esc(state.student||"________________________________"),group=esc(state.group||"И2Б"),course=esc(state.course||"3"),spec=esc(state.specialty),year="2026–2027";
 let cover=`<div class="paper cover"><div class="center cover-institution">Государственное автономное профессиональное образовательное учреждение<br>Краснодарского края<br>«Ленинградский социально-педагогический колледж»</div><div class="cover-gap cover-gap-top"></div><h1>ДНЕВНИК ПО УЧЕБНОЙ ПРАКТИКЕ</h1><h2>по ПМ.05 Проектирование и разработка информационных систем</h2><p class="center cover-student">студента(ки) ${student}</p><p class="center cover-group">группы ${group}, курса ${course}</p><p class="center cover-spec">специальности ${spec}</p><div class="cover-gap cover-gap-sign"></div><div class="supervisors"><p class="supervisor-heading">Руководители практики:</p><div class="supervisor-list"><div class="supervisor-row"><span>Багрий Е.Н.</span><span class="supervisor-sign">________________</span></div><div class="supervisor-row"><span>Харченко М.В.</span><span class="supervisor-sign">________________</span></div><div class="supervisor-row"><span>Добровольская А.А.</span><span class="supervisor-sign">________________</span></div><div class="supervisor-row"><span>Оценка</span><span class="supervisor-sign">________________</span></div></div></div><div class="cover-year-spacer"></div><p class="center cover-year">${year}</p></div>`;
