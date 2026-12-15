@@ -48,6 +48,16 @@ table{width:100%;border-collapse:collapse;margin:10px 0;font-size:11px}th,td{bor
 
 .daily-table{width:100%;border-collapse:collapse;margin:8px 0}
 .daily-table td{border:1px solid #cbd7e2;padding:5px 7px;font-size:12px;vertical-align:top}
+/* Текст, который вводит студент, выравнивается по ширине — и в полях, и в печати. */
+textarea{text-align:justify;text-justify:inter-word;line-height:1.45}
+.paper p,.paper li{text-align:justify}
+.paper .center,.paper.cover p,.paper h1,.paper h2{text-align:center}
+.paper .plan-student-line{text-align:center}
+.doc-item{display:flex;gap:10px;align-items:start;margin:8px 0}
+.doc-item .doc-name{flex:1}
+.paper figure{margin:10px 0;text-align:center;break-inside:avoid;page-break-inside:avoid}
+.paper figcaption{font-size:10pt;margin-top:4px}
+.doc-list-item{margin:4px 0;font-size:11pt}
 </style></head>
 <body>
 <header><h1>ПП.08 · Личный кабинет производственной практики</h1><p>ПМ.08 «Разработка дизайна веб-приложений» · 09.02.07 · группа И3Б · 180 академических часов · календарные даты появятся после загрузки JSON-графика</p><div class="backup-alert">⚠ ОБЯЗАТЕЛЬНО сохраняйте резервный JSON регулярно, чтобы не потерять заполненную производственную практику. Нажмите «Скачать резервный JSON» и храните файл отдельно.</div></header>
@@ -122,7 +132,7 @@ function themeGuide(theme){
  return `<div id="themeGuide" style="margin-top:14px;padding:14px;border:1px solid #b8d0e7;border-radius:10px;background:#fff"><h3 style="margin:0 0 8px;color:#183653">Методическая подсказка по выбранной теме</h3><p><b>Основная задача сайта:</b> ${esc(purpose)}</p><h4>Рекомендуемые страницы и разделы</h4><ol>${pages.map(p=>`<li><b>${esc(p[0])}:</b> ${esc(p[1])}</li>`).join("")}</ol><h4>Навигация: якорные и обычные ссылки</h4><p><b>Якорные ссылки на одной странице:</b> ${anchors.map(a=>esc(a)).join("; ")}. Они ведут к секциям с соответствующими id.</p><p><b>Обычные ссылки между страницами:</b> ${separate.map(a=>esc(a)).join("; ")}. Их следует реализовать как переходы на отдельные HTML-страницы, если раздел объемный.</p><p>Для небольшого проекта можно сделать одностраничный сайт с якорями; каталог, карточки объектов/товаров и формы лучше выделить в отдельные страницы, если требуется более развернутая реализация.</p><h4>Связь с темами учебной практики ПМ.08</h4><p>Проект последовательно раскрывается через задания практики: Тема 1 — ТЗ, предметная область и целевая аудитория; 2, 4, 5 — архитектура, референсы и эскизы; 3, 6, 8, 14, 17, 18, 19 — визуальный дизайн и графика; 7 — HTML-страницы по макетам; 10 — продвижение; 11–12 — интерактивность на JavaScript; 13 — аудио/видео при необходимости; 15–16 — обоснование решения и макеты в Figma.</p><details><summary><b>Список этапов практики, которые следует отразить в проекте</b></summary><ul>${tasks.map(t=>`<li><b>Тема ${t.n} (${t.hours} ч.):</b> ${esc(t.title)}</li>`).join("")}</ul></details><p style="color:#687b8d;font-size:13px;margin-bottom:0">Подсказка является ориентиром: точный состав страниц и функционала уточняется по заданию преподавателя и исходным данным.</p></div>`;
 }
 
-const state={student:"",group:"И3Б",course:"3",specialty:"09.02.07 Информационные системы и программирование",notes:"",crossTheme:"",customThemes:[],semesterImport:"1",schedule:{1:[],2:[]},scheduleImported:false,daily:{},dailyByDate:{},final:{intro:"",organization:"",experience:"",design:"",graphics:"",ui:"",sketches:"",schemes:"",prototype:"",issues:"",tools:"",conclusion:""},grades:{},docs:{},photos:{},tables:{}};
+const state={student:"",group:"И3Б",course:"3",specialty:"09.02.07 Информационные системы и программирование",notes:"",crossTheme:"",customThemes:[],semesterImport:"1",schedule:{1:[],2:[]},scheduleImported:false,daily:{},dailyByDate:{},final:{intro:"",organization:"",experience:"",design:"",graphics:"",ui:"",sketches:"",schemes:"",prototype:"",issues:"",tools:"",conclusion:""},grades:{},docs:{},photos:{},tables:{},attachments:{}};
 let tab="profile",currentTopic=1,currentDate=(state.schedule[1]||[])[0]?.date||"",statusMsg="";
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -227,7 +237,8 @@ function renderDiaryDate(){
  <label>Результат выполнения (ссылки на файлы, макеты, фрагменты)</label><textarea id="dayResult">${esc(v.result)}</textarea>
  <label>Затруднения и способы их решения</label><textarea id="dayProblems">${esc(v.problems)}</textarea>
  <label>Вывод / самооценка за день</label><textarea id="dayConclusion">${esc(v.conclusion)}</textarea>
- <h3>Таблица в дневном отчёте (по необходимости)</h3><p class="intro">Можно добавить таблицу, например: этапы работы, перечень страниц сайта, результаты проверки, инструменты или выполненные задачи. Задайте число строк и столбцов, затем заполните ячейки.</p>
+ <h3>Документы, подтверждающие работу за дату</h3><p class="intro">Прикрепите файлы: техническое задание, specification, макеты, отчёты о проверке, сканы подписанных форм. Все прикреплённые документы собираются в раздел «Приложения» итогового комплекта за все дни практики.</p><input id="docFile" type="file" multiple><div id="docs">${docList(state.attachments[currentDate],currentDate)}</div>
+<h3>Таблица в дневном отчёте (по необходимости)</h3><p class="intro">Можно добавить таблицу, например: этапы работы, перечень страниц сайта, результаты проверки, инструменты или выполненные задачи. Задайте число строк и столбцов, затем заполните ячейки.</p>
  <div class="grid2"><div><label>Количество строк</label><input type="number" id="dayTableRows" min="1" max="25" value="${dtb.rows||3}"></div><div><label>Количество столбцов</label><input type="number" id="dayTableCols" min="1" max="12" value="${dtb.cols||3}"></div></div>
  <div class="row"><button id="makeDayTable" type="button">Добавить / изменить таблицу</button><button id="removeDayTable" type="button" class="danger">Убрать таблицу</button></div><div id="dayTableEditor">${dailyTableEditor(currentDate,dtb)}</div>
  <h3>Фотографии и скриншоты с подписями</h3><p class="intro">Прикладывайте доказательства выполненной работы за выбранную дату: фото эскизов, скриншоты Figma/графических редакторов, макеты, файлы и изображения.</p>
@@ -250,12 +261,12 @@ let dailySaveTimer=null;
 function scheduleDailySave(){clearTimeout(dailySaveTimer);dailySaveTimer=setTimeout(saveDiaryDraft,400)}
 
 function bindDiaryDate(){
- const f=$("dayPhotoFile");["dayActions","dayResult","dayProblems","dayConclusion"].forEach(k=>{const el=$(k);if(el)el.oninput=()=>scheduleDailySave()});document.querySelectorAll("[data-daily-cell],[data-day-caption]").forEach(el=>el.oninput=()=>scheduleDailySave());f.onchange=async()=>{saveDiaryDraft();let arr=state.photos[currentDate]||[];for(const file of f.files){if(!file.type.startsWith("image/")){alert("Выбранный файл не является изображением.");continue}let data=await new Promise((res,rej)=>{let rd=new FileReader();rd.onload=()=>res(rd.result);rd.onerror=rej;rd.readAsDataURL(file)});arr.push({data,caption:file.name})}state.photos[currentDate]=arr;persist();renderDiaryDate()};
+ const f=$("dayPhotoFile"),df=$("docFile");if(df)df.onchange=()=>{saveDiaryDraft();addDocs(currentDate,df.files);df.value=""};document.querySelectorAll("[data-doc-caption]").forEach(el=>el.oninput=()=>scheduleDailySave());["dayActions","dayResult","dayProblems","dayConclusion"].forEach(k=>{const el=$(k);if(el)el.oninput=()=>scheduleDailySave()});document.querySelectorAll("[data-daily-cell],[data-day-caption]").forEach(el=>el.oninput=()=>scheduleDailySave());f.onchange=async()=>{saveDiaryDraft();let arr=state.photos[currentDate]||[];for(const file of f.files){if(!file.type.startsWith("image/")){alert("Выбранный файл не является изображением.");continue}let data=await new Promise((res,rej)=>{let rd=new FileReader();rd.onload=()=>res(rd.result);rd.onerror=rej;rd.readAsDataURL(file)});arr.push({data,caption:file.name})}state.photos[currentDate]=arr;persist();renderDiaryDate()};
  $("makeDayTable").onclick=()=>{saveDiaryDraft();let rows=Math.min(25,Math.max(1,Number($("dayTableRows").value)||1)),cols=Math.min(12,Math.max(1,Number($("dayTableCols").value)||1)),old=state.dailyTables?.[currentDate]||{cells:[]},cells=Array.from({length:rows},(_,r)=>Array.from({length:cols},(_,c)=>old.cells?.[r]?.[c]||""));state.dailyTables=state.dailyTables||{};state.dailyTables[currentDate]={rows,cols,cells};persist();$("dayTableEditor").innerHTML=dailyTableEditor(currentDate,state.dailyTables[currentDate]);};
  $("removeDayTable").onclick=()=>{saveDiaryDraft();state.dailyTables=state.dailyTables||{};delete state.dailyTables[currentDate];persist();$("dayTableEditor").innerHTML="<p class='intro'>Таблица удалена.</p>";};
- $("saveDayReport").onclick=()=>{clearTimeout(dailySaveTimer);saveDiaryDraft();alert("Дневной отчёт за "+currentDate+" сохранён.");};
+ $("saveDayReport").onclick=()=>{clearTimeout(dailySaveTimer);saveDocCaptions();saveDiaryDraft();alert("Дневной отчёт за "+currentDate+" сохранён.");};
 }
-function removeDailyPhoto(i){saveDiaryDraft();if(state.photos[currentDate]){state.photos[currentDate].splice(i,1);persist();renderDiaryDate()}}
+function removeDailyPhoto(i){saveDocCaptions();saveDiaryDraft();if(state.photos[currentDate]){state.photos[currentDate].splice(i,1);persist();renderDiaryDate()}}
 function mandatoryGuidance(t){return `<div class="taskbox"><h3>Что обязательно должно быть отражено в работе</h3><ul>${(t.requirements||[]).map(x=>`<li>${esc(x)}</li>`).join("")}</ul><p><b>Ожидаемый результат:</b> ${esc(t.deliver||"Материалы индивидуального проекта и доказательства выполнения.")}</p></div>`}
 function renderDiaryTopic(){let t=TOPICS.find(x=>x.n===currentTopic),v=state.daily[t.n]||{actions:"",result:"",problems:"",conclusion:""};let photos=state.photos[t.n]||[];let tb=state.tables[t.n]||{rows:3,cols:3,cells:[]};$("app").innerHTML=`<h2>Дневной отчёт · тема ${t.n}</h2><p class="intro">${esc(t.title)} · ${t.hours} часов · дата: ${getDatesForTopic(t).map(esc).join(", ")||"из графика JSON не назначена"}</p>
 ${mandatoryGuidance(t)}
@@ -288,11 +299,61 @@ function finalView(){
  const fields={intro:"Введение: цель и задачи практики, актуальность темы, место и сроки",organization:"Характеристика организации — базы практики: профиль, структура, IT-отдел/веб-студия, оборудование и ПО",experience:"Выполненные работы по этапам и шести видам практического опыта",design:"Разработка дизайн-концепции: требования заказчика, аудитория, стандарты, обоснование решений",graphics:"Создание, использование и оптимизация графических материалов: форматы, размеры, вес, примеры",ui:"Разработка пользовательского интерфейса: компоненты, адаптивность, доступность и проверки",sketches:"Эскизы веб-приложения: количество, варианты, итерации и приложенные изображения",schemes:"Схемы интерфейсов: карта страниц, экранов и переходов; ссылка/приложение",prototype:"Прототип дизайна: описание интерактивности, ссылка на просмотр и скриншоты",issues:"Трудности, удачи и способы решения",tools:"Использованные инструменты и технологии (Figma, графические редакторы, сервисы оптимизации и др.)",conclusion:"Заключение: освоенные компетенции, профессиональное развитие и ценность практики"};
  return `<h2>Итоговый отчёт по производственной практике</h2><p class="intro">Заполните разделы итогового отчёта. Структура ориентирована на форму документа № 12 и методические рекомендации. Включайте фактические результаты, ссылки и визуальные доказательства.</p><div class="notice">Обязательно: ссылка на прототип, скриншоты основных экранов, фото/изображения эскизов, примеры графики и перечень результатов. Отчёт без подтверждающих материалов может быть не принят к защите.</div>${Object.entries(fields).map(([k,l])=>`<label>${l}</label><textarea id="final_${k}">${esc(state.final[k]||"")}</textarea>`).join("")}<div class="row"><button class="primary" id="saveFinal">Сохранить итоговый отчёт</button><button onclick="openPreview()">Предпросмотр полного пакета</button></div>`;
 }
-function docsView(){return `<h2>Документы производственной практики</h2><p class="intro">Комплект формируется в порядке нумерации загруженных документов ПП ПМ.08. Содержимое переносится в печатный предпросмотр; используйте «Печать / сохранить PDF» для выпуска комплекта.</p><div class="notice">Нумерация исходников сохранена: 01, 02, 03, 04, 05, 06, 08, 09, 10, 11, 12. Документ № 07 среди загруженных материалов отсутствует. Дневные отчёты № 10 формируются по каждой календарной дате графика, а не по произвольной нумерации карточек.</div><div class="row"><button class="primary" onclick="openPreview()">Предпросмотр всего комплекта</button><button onclick="download('PP08_PM08_backup.json',JSON.stringify(state,null,2))">Скачать резервный JSON</button></div><h3>Состав комплекта</h3><ol><li>01 — Дневник по производственной практике (титульный лист)</li><li>02 — Справка с места практики</li><li>03 — Табель учёта часов (недели и календарные даты)</li><li>04 — Тематический план и содержание производственной практики</li><li>05 — Аттестационный лист и характеристика</li><li>06 — Ведомость учёта выполнения содержания практики</li><li>08 — Информационная карта</li><li>09 — Титульный лист отчётов по производственной практике</li><li>10 — Ежедневные отчёты по датам из графика</li><li>11 — Титульный лист итогового отчёта</li><li>12 — Итоговый отчёт по производственной практике</li></ol><p>Руководители практики от организации и колледжа, подписи, печати и итоговые оценки оставлены для заполнения/утверждения ответственными лицами.</p>`}
+function docsView(){return `<h2>Документы производственной практики</h2><p class="intro">Комплект формируется в порядке нумерации загруженных документов ПП ПМ.08. Содержимое переносится в печатный предпросмотр; используйте «Печать / сохранить PDF» для выпуска комплекта.</p><div class="notice">Нумерация исходников сохранена: 01, 02, 03, 04, 05, 06, 08, 09, 10, 11, 12. Документ № 07 среди загруженных материалов отсутствует. Дневные отчёты № 10 формируются по каждой календарной дате графика, а не по произвольной нумерации карточек.</div><div class="row"><button class="primary" onclick="openPreview()">Предпросмотр всего комплекта</button><button onclick="download('PP08_PM08_backup.json',JSON.stringify(state,null,2))">Скачать резервный JSON</button></div><h3>Приложения к комплекту</h3>${attachmentsSummary()}<h3>Состав комплекта</h3><ol><li>01 — Дневник по производственной практике (титульный лист)</li><li>02 — Справка с места практики</li><li>03 — Табель учёта часов (недели и календарные даты)</li><li>04 — Тематический план и содержание производственной практики</li><li>05 — Аттестационный лист и характеристика</li><li>06 — Ведомость учёта выполнения содержания практики</li><li>08 — Информационная карта</li><li>09 — Титульный лист отчётов по производственной практике</li><li>10 — Ежедневные отчёты по датам из графика</li><li>11 — Титульный лист итогового отчёта</li><li>12 — Итоговый отчёт по производственной практике</li></ol><p>Руководители практики от организации и колледжа, подписи, печати и итоговые оценки оставлены для заполнения/утверждения ответственными лицами.</p>`}
 function bindFinal(){if($("saveFinal"))$("saveFinal").onclick=()=>{document.querySelectorAll("[id^='final_']").forEach(el=>{state.final[el.id.slice(6)]=el.value});persist();alert("Итоговый отчёт сохранён.")}}
 function download(name,data){let blob=new Blob([data],{type:"application/json;charset=utf-8"}),a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;a.click();URL.revokeObjectURL(a.href)}
 
 function dateSortKey(s){let m=String(s).match(/^(\d{2})\.(\d{2})\.(\d{4})$/);return m?Number(m[3]+m[2]+m[1]):0}
+
+/* Прикреплённые документы дня: хранятся в state.attachments[тема или дата].
+   В печатный комплект попадают как раздел «Приложения» за все дни практики. */
+function attachmentList(key){return (state.attachments&&state.attachments[key])||[]}
+function docList(list,key){list=list||[];if(!list.length)return '<p class="intro">Документы не прикреплены.</p>';
+ return list.map((d,i)=>`<div class="doc-item"><input class="doc-name" data-doc-caption="${esc(key)},${i}" value="${esc(d.caption)}" placeholder="Название документа, например «Техническое задание»"><button class="danger" onclick="removeDoc('${esc(key)}',${i})">Удалить</button></div>`).join("")}
+function docSizeText(d){const n=Number(d.size||0);return n>1048576?(n/1048576).toFixed(1)+" МБ":Math.max(1,Math.round(n/1024))+" КБ"}
+function docKind(d){return d.type&&d.type.startsWith("image/")?"изображение":"документ"}
+function saveDocCaptions(){document.querySelectorAll("[data-doc-caption]").forEach(inp=>{const [key,i]=inp.dataset.docCaption.split(",");const arr=state.attachments[key];if(arr&&arr[Number(i)])arr[Number(i)].caption=inp.value})}
+function addDocs(key,files){
+ if(!files||!files.length)return;
+ state.attachments=state.attachments||{};
+ const arr=state.attachments[key]=state.attachments[key]||[];
+ let pending=Array.from(files).length,refused=0;
+ Array.from(files).forEach(file=>{
+  const rd=new FileReader();
+  rd.onload=()=>{arr.push({name:file.name,caption:file.name.replace(/\.[^.]*$/,""),type:file.type||"",size:file.size,data:rd.result});if(--pending===0){persist();renderCurrentDiary()}};
+  rd.onerror=()=>{refused++;if(--pending===0){persist();renderCurrentDiary()}};
+  rd.readAsDataURL(file);
+ });
+ if(refused)alert("Часть файлов не удалось прочитать.");
+}
+function removeDoc(key,i){saveDocCaptions();if(state.attachments[key]){state.attachments[key].splice(i,1);if(!state.attachments[key].length)delete state.attachments[key]}persist();renderCurrentDiary()}
+function renderCurrentDiary(){if(tab==="diary"&&typeof currentDate==="string"&&currentDate&&document.getElementById("dayActions"))renderDiaryDate();else renderDiaryTopic()}
+function attachmentEntries(){
+ const out=[],map=state.attachments||{};
+ Object.keys(map).forEach(key=>{
+  const arr=map[key];if(!Array.isArray(arr)||!arr.length)return;
+  arr.forEach(d=>out.push({key,keyLabel:String(key).match(/^\d{2}\.\d{2}\.\d{4}$/)?("дата "+key):("тема "+key),doc:d}));
+ });
+ const rank=e=>e.keyLabel.indexOf("дата ")===0?dateSortKey(e.key):99999999;
+ out.sort((a,b)=>rank(a)-rank(b)||String(a.doc.caption||a.doc.name).localeCompare(String(b.doc.caption||b.doc.name),"ru"));
+ return out;
+}
+function appendices(){
+ const list=attachmentEntries();
+ if(!list.length)return "";
+ const pages=[`<div class="paper"><h1>ПРИЛОЖЕНИЯ</h1><p class="center">К отчётам по практике за все дни</p><p>Всего прикреплённых документов: ${list.length}.</p><ol class="appendix-toc">${list.map((e,i)=>`<li>${esc(e.keyLabel)} · ${esc(e.doc.caption||e.doc.name)} <span style="font-size:10pt">(${esc(docKind(e.doc))}, ${esc(docSizeText(e.doc))})</span></li>`).join("")}</ol><p>Документы прикреплены студентом в дневных отчётах и собраны в один раздел комплекта.</p><p class="signature">Студент ____________ · Руководитель практики ____________</p></div>`];
+ list.forEach((e,i)=>{
+  const d=e.doc,isImg=String(d.type||"").startsWith("image/");
+  pages.push(`<div class="paper"><h1>ПРИЛОЖЕНИЕ № ${i+1}</h1><p><b>${esc(e.keyLabel)}</b> · ${esc(d.caption||d.name)}</p><p style="font-size:10pt">Файл: ${esc(d.name)} · ${esc(docKind(d))} · ${esc(docSizeText(d))}</p>${isImg?`<figure><img src="${d.data}" style="max-width:92%;max-height:200mm"><figcaption>${esc(d.caption||d.name)}</figcaption></figure>`:`<p>Файл прикреплён к дневному отчёту и сохранён в кабинете. Для вставки в отчёт откройте его кнопкой «Скачать файл» или выгрузите весь комплект через резервный JSON.</p>`}<p class="signature">Приложение № ${i+1} · Подпись студента __________ · Подпись руководителя __________</p></div>`);
+ });
+ return pages.join("");
+}
+function downloadAttachment(key,i){const d=(state.attachments[key]||[])[i];if(!d)return;const a=document.createElement("a");a.href=d.data;a.download=d.name||"document";a.click()}
+
+function attachmentsSummary(){const list=attachmentEntries();
+ if(!list.length)return '<p class="intro">Пока документы не прикреплены. Откройте дневной отчёт и добавьте файлы — например техническое задание — они соберутся в раздел «Приложения».</p>';
+ return `<p>Прикреплено документов: <b>${list.length}</b>. В печатный комплект добавляется раздел «Приложения» с описью и листом на каждый документ.</p><ol>${list.map(e=>`<li>${esc(e.keyLabel)} · ${esc(e.doc.caption||e.doc.name)} <span class="intro">(${esc(docKind(e.doc))}, ${esc(docSizeText(e.doc))})</span></li>`).join("")}</ol>`}
+
 function buildDailyReports(){
  const sched=(state.schedule[1]||[]).slice().sort((a,b)=>dateSortKey(a.date)-dateSortKey(b.date));
  if(!sched.length)return `<div class="paper"><h1>Нет календарного графика</h1><p>Загрузите JSON с распределением 180 часов.</p></div>`;
@@ -371,7 +432,7 @@ function makeDocuments(){
  const finalCover=`<div class="paper cover"><div class="center cover-institution">${institution}</div><div class="cover-gap cover-gap-top"></div><h1>ТИТУЛЬНЫЙ ЛИСТ<br>ИТОГОВОГО ОТЧЁТА<br>ПО ПРОИЗВОДСТВЕННОЙ ПРАКТИКЕ</h1><h2>ПМ.08 «Разработка дизайна веб-приложений»</h2><p class="center cover-student">Студент(ка): ${student}</p><p class="center cover-group">Группа ${group}, курс ${course}</p><p class="center cover-spec">Специальность ${spec}</p><p class="center">База практики: ${orgName}</p><p class="center">Период практики: ${rangeStart}–${rangeEnd} · 180 часов</p><div class="cover-gap cover-gap-sign"></div>${supervisorBlock}<div class="cover-year-spacer"></div><p class="center cover-year">${year}</p></div>`;
  const finalFields={intro:"Введение",organization:"Характеристика организации — базы практики",experience:"Выполненные работы по этапам и шести видам практического опыта",design:"Вид практического опыта 1. Дизайн-концепция и требования заказчика",graphics:"Вид практического опыта 2. Создание, использование и оптимизация изображений",ui:"Вид практического опыта 3. Разработка интерфейса пользователя",sketches:"Вид практического опыта 4. Разработка эскизов веб-приложения",schemes:"Вид практического опыта 5. Разработка схем интерфейсов",prototype:"Вид практического опыта 6. Разработка прототипа дизайна",issues:"Трудности, удачи и способы решения",tools:"Использованные инструменты и технологии",conclusion:"Заключение и выводы о профессиональном развитии"};
  const finalReport=`<div class="paper"><h1>ИТОГОВЫЙ ОТЧЁТ ПО ПРОИЗВОДСТВЕННОЙ ПРАКТИКЕ</h1><p>Студент(ка): ${student} · группа ${group} с/о</p><p>ПМ.08 «Разработка дизайна веб-приложений» · ${spec}</p><p>Период: ${rangeStart}–${rangeEnd} · 180 часов</p><h2>Практический опыт, подлежащий подтверждению</h2><ol><li>Разработка дизайна веб-приложений в соответствии со стандартами и требованиями заказчика.</li><li>Создание, использование и оптимизация изображений для веб-приложений.</li><li>Разработка интерфейса пользователя с использованием современных стандартов.</li><li>Разработка эскизов веб-приложений.</li><li>Разработка схем интерфейсов веб-приложений.</li><li>Разработка прототипа дизайна веб-приложений.</li></ol>${Object.entries(finalFields).map(([k,l])=>`<h2>${esc(l)}</h2><p>${esc(state.final[k]||"________________________________________________________________________________")}</p>`).join("")}<h2>Приложения к итоговому отчёту</h2><ul><li>Техническое задание и анализ предметной области/целевой аудитории.</li><li>Карта сайта, схемы интерфейсов и пользовательские сценарии.</li><li>Фото/скриншоты эскизов, wireframes и финальных макетов.</li><li>UI-kit, графические исходники, изображения до/после оптимизации.</li><li>Ссылка на интерактивный прототип и скриншоты его экранов.</li><li>Примеры выполненных дневных заданий и ссылки на файлы.</li></ul><p>Личная подпись студента ____________</p><p>Руководитель практики от организации ____________ · Руководитель от колледжа ____________ · Итоговая оценка ____________</p></div>`;
- return coverDiary+cert+timesheet+plan+attestation+evalSheet+infoCard+reportsCover+buildDailyReports()+finalCover+finalReport;
+ return coverDiary+cert+timesheet+plan+attestation+evalSheet+infoCard+reportsCover+buildDailyReports()+finalCover+finalReport+appendices();
 }
 render();
 </script><script>addEventListener("beforeunload",function(){try{if(typeof saveDiaryDraft==="function")saveDiaryDraft()}catch(e){}});document.addEventListener("visibilitychange",function(){if(document.visibilityState==="hidden"&&typeof saveDiaryDraft==="function")saveDiaryDraft()});</script></body></html>

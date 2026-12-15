@@ -42,6 +42,16 @@ table{width:100%;border-collapse:collapse;margin:10px 0;font-size:11px}th,td{bor
 
 .daily-table{width:100%;border-collapse:collapse;margin:8px 0}
 .daily-table td{border:1px solid #cbd7e2;padding:5px 7px;font-size:12px;vertical-align:top}
+/* Текст, который вводит студент, выравнивается по ширине — и в полях, и в печати. */
+textarea{text-align:justify;text-justify:inter-word;line-height:1.45}
+.paper p,.paper li{text-align:justify}
+.paper .center,.paper.cover p,.paper h1,.paper h2{text-align:center}
+.paper .plan-student-line{text-align:center}
+.doc-item{display:flex;gap:10px;align-items:start;margin:8px 0}
+.doc-item .doc-name{flex:1}
+.paper figure{margin:10px 0;text-align:center;break-inside:avoid;page-break-inside:avoid}
+.paper figcaption{font-size:10pt;margin-top:4px}
+.doc-list-item{margin:4px 0;font-size:11pt}
 </style></head>
 <body>
 <header><h1>УП.08 · Личный кабинет практики</h1><p>ПМ.08 «Разработка дизайна веб-приложений» · 09.02.07 · группа И3Б · 144 академических часа · 2 семестра · учебный год 2026–2027</p><div class="backup-alert">⚠ ОБЯЗАТЕЛЬНО сохраняйте резервный JSON регулярно, чтобы не потерять заполненную практику. Нажмите «Скачать резервный JSON» и храните файл на компьютере или флешке.</div></header>
@@ -116,7 +126,7 @@ function themeGuide(theme){
  return `<div id="themeGuide" style="margin-top:14px;padding:14px;border:1px solid #b8d0e7;border-radius:10px;background:#fff"><h3 style="margin:0 0 8px;color:#183653">Методическая подсказка по выбранной теме</h3><p><b>Основная задача сайта:</b> ${esc(purpose)}</p><h4>Рекомендуемые страницы и разделы</h4><ol>${pages.map(p=>`<li><b>${esc(p[0])}:</b> ${esc(p[1])}</li>`).join("")}</ol><h4>Навигация: якорные и обычные ссылки</h4><p><b>Якорные ссылки на одной странице:</b> ${anchors.map(a=>esc(a)).join("; ")}. Они ведут к секциям с соответствующими id.</p><p><b>Обычные ссылки между страницами:</b> ${separate.map(a=>esc(a)).join("; ")}. Их следует реализовать как переходы на отдельные HTML-страницы, если раздел объемный.</p><p>Для небольшого проекта можно сделать одностраничный сайт с якорями; каталог, карточки объектов/товаров и формы лучше выделить в отдельные страницы, если требуется более развернутая реализация.</p><h4>Связь с темами учебной практики ПМ.08</h4><p>Проект последовательно раскрывается через задания практики: Тема 1 — ТЗ, предметная область и целевая аудитория; 2, 4, 5 — архитектура, референсы и эскизы; 3, 6, 8, 14, 17, 18, 19 — визуальный дизайн и графика; 7 — HTML-страницы по макетам; 10 — продвижение; 11–12 — интерактивность на JavaScript; 13 — аудио/видео при необходимости; 15–16 — обоснование решения и макеты в Figma.</p><details><summary><b>Список этапов практики, которые следует отразить в проекте</b></summary><ul>${tasks.map(t=>`<li><b>Тема ${t.n} (${t.hours} ч.):</b> ${esc(t.title)}</li>`).join("")}</ul></details><p style="color:#687b8d;font-size:13px;margin-bottom:0">Подсказка является ориентиром: точный состав страниц и функционала уточняется по заданию преподавателя и исходным данным.</p></div>`;
 }
 
-const state={student:"",group:"И3Б",course:"3",specialty:"09.02.07 Информационные системы и программирование",notes:"",crossTheme:"",customThemes:[],semesterImport:"1",schedule:{1:[],2:[]},daily:{},final:{jobs:"",assessment:"",issues:"",skills:"",impressions:"",conclusion:""},grades:{},docs:{},photos:{},tables:{}};
+const state={student:"",group:"И3Б",course:"3",specialty:"09.02.07 Информационные системы и программирование",notes:"",crossTheme:"",customThemes:[],semesterImport:"1",schedule:{1:[],2:[]},daily:{},final:{jobs:"",assessment:"",issues:"",skills:"",impressions:"",conclusion:""},grades:{},docs:{},photos:{},tables:{},attachments:{}};
 let tab="profile",currentTopic=1,statusMsg="";
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -216,6 +226,7 @@ function renderDiaryTopic(){let t=TOPICS.find(x=>x.n===currentTopic),v=state.dai
 ${mandatoryGuidance(t)}
 <label>Выполненные действия и ход работы</label><textarea id="actions">${esc(v.actions)}</textarea><label>Результат выполнения (ссылки на файлы, макеты, фрагменты)</label><textarea id="result">${esc(v.result)}</textarea><label>Затруднения и способы их решения</label><textarea id="problems">${esc(v.problems)}</textarea><label>Вывод / самооценка</label><textarea id="conclusion">${esc(v.conclusion)}</textarea>
 <h3>Фотографии и скриншоты с подписями</h3><input id="photoFile" type="file" accept="image/*" multiple><div id="photos">${photos.map((p,i)=>`<div class="photo"><img src="${p.data}"><input data-caption="${i}" value="${esc(p.caption)}" placeholder="Подпись к фото"><button class="danger" onclick="removePhoto(${i})">Удалить</button></div>`).join("")}</div>
+<h3>Документы, подтверждающие работу за тему</h3><p class="intro">Прикрепите файлы: техническое задание, specification, макеты, отчёты о проверке, сканы подписанных форм. Все прикреплённые документы собираются в раздел «Приложения» итогового комплекта за все дни практики.</p><input id="docFile" type="file" multiple><div id="docs">${docList(state.attachments[currentTopic],currentTopic)}</div>
 <h3>Таблица отчёта (можно менять число строк и столбцов)</h3><div class="grid2"><div><label>Строки</label><input type="number" id="tableRows" min="1" max="20" value="${tb.rows}"></div><div><label>Столбцы</label><input type="number" id="tableCols" min="1" max="12" value="${tb.cols}"></div></div><div class="row"><button id="makeTable">Создать / изменить таблицу</button></div><div id="tableEditor">${tableEditor(tb)}</div>
 <div class="row"><button class="primary" id="saveDaily">Сохранить дневной отчёт</button><button onclick="openTopic(${t.n})">← К теории и заданиям темы</button><button onclick="showTab('topics')">← Все темы</button><button onclick="window.scrollTo({top:0,behavior:'smooth'})">↑ Наверх</button></div>`;bindDiary()}
 function tableEditor(tb){let cells=tb.cells||[];let out='<table><tbody>';for(let r=0;r<tb.rows;r++){out+='<tr>';for(let c=0;c<tb.cols;c++)out+=`<td><input data-cell="${r},${c}" value="${esc(cells[r]?.[c]||"")}" placeholder="Ячейка ${r+1}.${c+1}"></td>`;out+='</tr>'}return out+'</tbody></table>'}
@@ -234,11 +245,11 @@ function saveDiaryDraft(){
 let dailySaveTimer=null;
 function scheduleDailySave(){clearTimeout(dailySaveTimer);dailySaveTimer=setTimeout(saveDiaryDraft,400)}
 
-function bindDiary(){const f=$("photoFile");["actions","result","problems","conclusion"].forEach(k=>{const el=$(k);if(el)el.oninput=()=>scheduleDailySave()});document.querySelectorAll("[data-cell],[data-caption]").forEach(el=>el.oninput=()=>scheduleDailySave());f.onchange=async()=>{saveDiaryDraft();let arr=state.photos[currentTopic]||[];for(let file of f.files){if(!file.type.startsWith("image/")){alert("Предупреждение: выбранный файл не является изображением.");continue}let data=await new Promise((res,rej)=>{let rd=new FileReader();rd.onload=()=>res(rd.result);rd.onerror=rej;rd.readAsDataURL(file)});arr.push({data,caption:file.name})}state.photos[currentTopic]=arr;persist();renderDiaryTopic()};
+function bindDiary(){const f=$("photoFile"),df=$("docFile");if(df)df.onchange=()=>{saveDiaryDraft();addDocs(currentTopic,df.files);df.value=""};document.querySelectorAll("[data-doc-caption]").forEach(el=>el.oninput=()=>scheduleDailySave());["actions","result","problems","conclusion"].forEach(k=>{const el=$(k);if(el)el.oninput=()=>scheduleDailySave()});document.querySelectorAll("[data-cell],[data-caption]").forEach(el=>el.oninput=()=>scheduleDailySave());f.onchange=async()=>{saveDiaryDraft();let arr=state.photos[currentTopic]||[];for(let file of f.files){if(!file.type.startsWith("image/")){alert("Предупреждение: выбранный файл не является изображением.");continue}let data=await new Promise((res,rej)=>{let rd=new FileReader();rd.onload=()=>res(rd.result);rd.onerror=rej;rd.readAsDataURL(file)});arr.push({data,caption:file.name})}state.photos[currentTopic]=arr;persist();renderDiaryTopic()};
 $("makeTable").onclick=()=>{saveDiaryDraft();let rows=Math.min(20,Math.max(1,Number($("tableRows").value)||1)),cols=Math.min(12,Math.max(1,Number($("tableCols").value)||1)),old=state.tables[currentTopic]||{cells:[]},cells=Array.from({length:rows},(_,r)=>Array.from({length:cols},(_,c)=>old.cells?.[r]?.[c]||""));state.tables[currentTopic]={rows,cols,cells};$("tableEditor").innerHTML=tableEditor(state.tables[currentTopic])};
-$("saveDaily").onclick=()=>{clearTimeout(dailySaveTimer);saveDiaryDraft();alert("Дневной отчёт темы "+currentTopic+" сохранён в браузере.");};
+$("saveDaily").onclick=()=>{clearTimeout(dailySaveTimer);saveDocCaptions();saveDiaryDraft();alert("Дневной отчёт темы "+currentTopic+" сохранён в браузере.");};
 }
-function removePhoto(i){saveDiaryDraft();state.photos[currentTopic].splice(i,1);persist();renderDiaryTopic()}
+function removePhoto(i){saveDocCaptions();saveDiaryDraft();state.photos[currentTopic].splice(i,1);persist();renderDiaryTopic()}
 function bindView(){bindFinal();if($("crossTheme"))$("crossTheme").onchange=()=>{state.crossTheme=$("crossTheme").value;persist();let shown=$("selectedProjectTheme");if(shown)shown.textContent=state.crossTheme||"тема не выбрана";let mount=$("themeGuideMount");if(mount)mount.innerHTML=themeGuide(state.crossTheme)};if($("addCustomTheme"))$("addCustomTheme").onclick=()=>{let value=$("customTheme").value.trim();if(!value){alert("Введите название собственной темы.");return}if(PROJECT_THEMES.includes(value)||(state.customThemes||[]).includes(value)){alert("Такая тема уже есть в списке.");return}state.customThemes=state.customThemes||[];state.customThemes.push(value);state.crossTheme=value;persist();render();};if($("saveProfile"))$("saveProfile").onclick=()=>{["student","group","course","specialty","notes","crossTheme"].forEach(k=>state[k]=$(k).value);persist();statusMsg="✓ Профиль сохранён.";render()};
 if($("toTopics"))$("toTopics").onclick=()=>{["student","group","course","specialty","notes","crossTheme"].forEach(k=>state[k]=$(k).value);persist();showTab("topics")};
 if($("applyJSON"))$("applyJSON").onclick=applyScheduleJSON;
@@ -255,11 +266,61 @@ state.schedule[sem]=normalized;state.semesterImport=String(sem);persist();status
 }catch(e){statusMsg="⚠ JSON не применён: "+e.message;alert(statusMsg);render()}}
 function formatDate(s){let x=String(s);if(/^\d{4}-\d\d-\d\d$/.test(x)){let [y,m,d]=x.split("-");return d+"."+m+"."+y}return x}
 function finalView(){return `<h2>Итоговый отчёт</h2><p class="intro">Заполните итоговые разделы. Они войдут в предпросмотр полного пакета.</p>${Object.entries({jobs:"Успешность решения поставленных задач. Основные выполненные работы",assessment:"Самооценка выполнения плана практики",issues:"Трудности, удачи и содержание решаемых задач",skills:"Приобретенные знания и навыки",impressions:"Общее впечатление о прохождении практики",conclusion:"Заключение"}).map(([k,l])=>`<label>${l}</label><textarea id="final_${k}">${esc(state.final[k])}</textarea>`).join("")}<div class="row"><button class="primary" id="saveFinal">Сохранить итоговый отчёт</button><button onclick="openPreview()">Предпросмотр полного пакета</button></div>`}
-function docsView(){return `<h2>Документы практики</h2><p class="intro">Предпросмотр сформирует комплект по образцам приложения 1–3 методических рекомендаций: титульный лист дневника, дневник/учёт выполнения, отчёты по темам, итоговый отчёт, оценочная ведомость и тематический план.</p><div class="notice">Шаблонные даты и поля, которые должны поступать из JSON, оставлены динамическими. На титульном листе указан учебный год 2026–2027, без фиксированной даты начала/окончания.</div><div class="row"><button class="primary" onclick="openPreview()">Предпросмотр всей готовой практики</button><button onclick="download('UP08_PM08_backup.json',JSON.stringify(state,null,2))">Экспорт резервного JSON</button></div><h3>Комплект документации</h3><ul><li>Титульный лист дневника по учебной практике</li><li>Тематический план и содержание практики</li><li>Листы ежедневных отчётов только выбранного семестра с датой каждого дня выполнения из графика</li><li>Итоговый отчёт по учебной практике</li><li>Ведомость учёта выполнения содержания практики</li></ul>`}
+function docsView(){return `<h2>Документы практики</h2><p class="intro">Предпросмотр сформирует комплект по образцам приложения 1–3 методических рекомендаций: титульный лист дневника, дневник/учёт выполнения, отчёты по темам, итоговый отчёт, оценочная ведомость и тематический план.</p><div class="notice">Шаблонные даты и поля, которые должны поступать из JSON, оставлены динамическими. На титульном листе указан учебный год 2026–2027, без фиксированной даты начала/окончания.</div><div class="row"><button class="primary" onclick="openPreview()">Предпросмотр всей готовой практики</button><button onclick="download('UP08_PM08_backup.json',JSON.stringify(state,null,2))">Экспорт резервного JSON</button></div><h3>Приложения к комплекту</h3>${attachmentsSummary()}<h3>Комплект документации</h3><ul><li>Титульный лист дневника по учебной практике</li><li>Тематический план и содержание практики</li><li>Листы ежедневных отчётов только выбранного семестра с датой каждого дня выполнения из графика</li><li>Итоговый отчёт по учебной практике</li><li>Ведомость учёта выполнения содержания практики</li></ul>`}
 function bindFinal(){if($("saveFinal"))$("saveFinal").onclick=()=>{Object.keys(state.final).forEach(k=>state.final[k]=$("final_"+k).value);persist();alert("Итоговый отчёт сохранён.")}}
 function download(name,data){let blob=new Blob([data],{type:"application/json;charset=utf-8"}),a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;a.click();URL.revokeObjectURL(a.href)}
 
 function dateSortKey(s){let m=String(s).match(/^(\d{2})\.(\d{2})\.(\d{4})$/);return m?Number(m[3]+m[2]+m[1]):0}
+
+/* Прикреплённые документы дня: хранятся в state.attachments[тема или дата].
+   В печатный комплект попадают как раздел «Приложения» за все дни практики. */
+function attachmentList(key){return (state.attachments&&state.attachments[key])||[]}
+function docList(list,key){list=list||[];if(!list.length)return '<p class="intro">Документы не прикреплены.</p>';
+ return list.map((d,i)=>`<div class="doc-item"><input class="doc-name" data-doc-caption="${esc(key)},${i}" value="${esc(d.caption)}" placeholder="Название документа, например «Техническое задание»"><button class="danger" onclick="removeDoc('${esc(key)}',${i})">Удалить</button></div>`).join("")}
+function docSizeText(d){const n=Number(d.size||0);return n>1048576?(n/1048576).toFixed(1)+" МБ":Math.max(1,Math.round(n/1024))+" КБ"}
+function docKind(d){return d.type&&d.type.startsWith("image/")?"изображение":"документ"}
+function saveDocCaptions(){document.querySelectorAll("[data-doc-caption]").forEach(inp=>{const [key,i]=inp.dataset.docCaption.split(",");const arr=state.attachments[key];if(arr&&arr[Number(i)])arr[Number(i)].caption=inp.value})}
+function addDocs(key,files){
+ if(!files||!files.length)return;
+ state.attachments=state.attachments||{};
+ const arr=state.attachments[key]=state.attachments[key]||[];
+ let pending=Array.from(files).length,refused=0;
+ Array.from(files).forEach(file=>{
+  const rd=new FileReader();
+  rd.onload=()=>{arr.push({name:file.name,caption:file.name.replace(/\.[^.]*$/,""),type:file.type||"",size:file.size,data:rd.result});if(--pending===0){persist();renderCurrentDiary()}};
+  rd.onerror=()=>{refused++;if(--pending===0){persist();renderCurrentDiary()}};
+  rd.readAsDataURL(file);
+ });
+ if(refused)alert("Часть файлов не удалось прочитать.");
+}
+function removeDoc(key,i){saveDocCaptions();if(state.attachments[key]){state.attachments[key].splice(i,1);if(!state.attachments[key].length)delete state.attachments[key]}persist();renderCurrentDiary()}
+function renderCurrentDiary(){if(tab==="diary"&&typeof currentDate==="string"&&currentDate&&document.getElementById("dayActions"))renderDiaryDate();else renderDiaryTopic()}
+function attachmentEntries(){
+ const out=[],map=state.attachments||{};
+ Object.keys(map).forEach(key=>{
+  const arr=map[key];if(!Array.isArray(arr)||!arr.length)return;
+  arr.forEach(d=>out.push({key,keyLabel:String(key).match(/^\d{2}\.\d{2}\.\d{4}$/)?("дата "+key):("тема "+key),doc:d}));
+ });
+ const rank=e=>e.keyLabel.indexOf("дата ")===0?dateSortKey(e.key):99999999;
+ out.sort((a,b)=>rank(a)-rank(b)||String(a.doc.caption||a.doc.name).localeCompare(String(b.doc.caption||b.doc.name),"ru"));
+ return out;
+}
+function appendices(){
+ const list=attachmentEntries();
+ if(!list.length)return "";
+ const pages=[`<div class="paper"><h1>ПРИЛОЖЕНИЯ</h1><p class="center">К отчётам по практике за все дни</p><p>Всего прикреплённых документов: ${list.length}.</p><ol class="appendix-toc">${list.map((e,i)=>`<li>${esc(e.keyLabel)} · ${esc(e.doc.caption||e.doc.name)} <span style="font-size:10pt">(${esc(docKind(e.doc))}, ${esc(docSizeText(e.doc))})</span></li>`).join("")}</ol><p>Документы прикреплены студентом в дневных отчётах и собраны в один раздел комплекта.</p><p class="signature">Студент ____________ · Руководитель практики ____________</p></div>`];
+ list.forEach((e,i)=>{
+  const d=e.doc,isImg=String(d.type||"").startsWith("image/");
+  pages.push(`<div class="paper"><h1>ПРИЛОЖЕНИЕ № ${i+1}</h1><p><b>${esc(e.keyLabel)}</b> · ${esc(d.caption||d.name)}</p><p style="font-size:10pt">Файл: ${esc(d.name)} · ${esc(docKind(d))} · ${esc(docSizeText(d))}</p>${isImg?`<figure><img src="${d.data}" style="max-width:92%;max-height:200mm"><figcaption>${esc(d.caption||d.name)}</figcaption></figure>`:`<p>Файл прикреплён к дневному отчёту и сохранён в кабинете. Для вставки в отчёт откройте его кнопкой «Скачать файл» или выгрузите весь комплект через резервный JSON.</p>`}<p class="signature">Приложение № ${i+1} · Подпись студента __________ · Подпись руководителя __________</p></div>`);
+ });
+ return pages.join("");
+}
+function downloadAttachment(key,i){const d=(state.attachments[key]||[])[i];if(!d)return;const a=document.createElement("a");a.href=d.data;a.download=d.name||"document";a.click()}
+
+function attachmentsSummary(){const list=attachmentEntries();
+ if(!list.length)return '<p class="intro">Пока документы не прикреплены. Откройте дневной отчёт и добавьте файлы — например техническое задание — они соберутся в раздел «Приложения».</p>';
+ return `<p>Прикреплено документов: <b>${list.length}</b>. В печатный комплект добавляется раздел «Приложения» с описью и листом на каждый документ.</p><ol>${list.map(e=>`<li>${esc(e.keyLabel)} · ${esc(e.doc.caption||e.doc.name)} <span class="intro">(${esc(docKind(e.doc))}, ${esc(docSizeText(e.doc))})</span></li>`).join("")}</ol>`}
+
 function buildDailyReports(){
  const sem=currentSemester(),sched=state.schedule[sem]||[],semTopics=TOPICS.filter(t=>t.sem===sem);
  if(!sched.length)return semTopics.map(t=>{
@@ -312,6 +373,6 @@ let finalCover=`<div class="paper cover">
  <p class="center cover-group">Группа ${group}, курс ${course}</p><p class="center cover-spec">Специальность ${spec}</p>
  <div class="cover-gap cover-gap-sign"></div><div class="supervisors"><p class="supervisor-heading">Руководители практики:</p><div class="supervisor-list"><div class="supervisor-row"><span>Багрий Е.Н.</span><span class="supervisor-sign">________________</span></div><div class="supervisor-row"><span>Харченко М.В.</span><span class="supervisor-sign">________________</span></div><div class="supervisor-row"><span>Добровольская А.А.</span><span class="supervisor-sign">________________</span></div><div class="supervisor-row"><span>Оценка</span><span class="supervisor-sign">________________</span></div></div></div>
  <div class="cover-year-spacer"></div><p class="center cover-year">${year}</p></div>`;
-return cover+plan+grade+dailyCover+daily+finalCover+final}
+return cover+plan+grade+dailyCover+daily+finalCover+final+appendices()}
 render();
 </script><script>addEventListener("beforeunload",function(){try{if(typeof saveDiaryDraft==="function")saveDiaryDraft()}catch(e){}});document.addEventListener("visibilitychange",function(){if(document.visibilityState==="hidden"&&typeof saveDiaryDraft==="function")saveDiaryDraft()});</script></body></html>
