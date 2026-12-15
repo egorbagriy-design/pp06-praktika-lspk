@@ -234,7 +234,8 @@ function attachmentList(key){return (state.attachments&&state.attachments[key])|
 function docList(list,key){list=list||[];if(!list.length)return '<p class="intro">Документы не прикреплены.</p>';
  return list.map((d,i)=>`<div class="doc-item"><input class="doc-name" data-doc-caption="${esc(key)},${i}" value="${esc(d.caption)}" placeholder="Название документа, например «Техническое задание»"><button class="danger" onclick="removeDoc('${esc(key)}',${i})">Удалить</button></div>`).join("")}
 function docSizeText(d){const n=Number(d.size||0);return n>1048576?(n/1048576).toFixed(1)+" МБ":Math.max(1,Math.round(n/1024))+" КБ"}
-function docKind(d){return d.type&&d.type.startsWith("image/")?"изображение":"документ"}
+function isImgDoc(d){return String(d&&d.type||"").startsWith("image/")||String(d&&d.data||"").startsWith("data:image/")}
+function docKind(d){return isImgDoc(d)?"изображение":"документ"}
 function saveDocCaptions(){document.querySelectorAll("[data-doc-caption]").forEach(inp=>{const [key,i]=inp.dataset.docCaption.split(",");const arr=state.attachments[key];if(arr&&arr[Number(i)])arr[Number(i)].caption=inp.value})}
 function addDocs(key,files){
  if(!files||!files.length)return;
@@ -255,19 +256,44 @@ function attachmentEntries(){
  const out=[],map=state.attachments||{};
  Object.keys(map).forEach(key=>{
   const arr=map[key];if(!Array.isArray(arr)||!arr.length)return;
-  arr.forEach(d=>out.push({key,keyLabel:String(key).match(/^\d{2}\.\d{2}\.\d{4}$/)?("дата "+key):("тема "+key),doc:d}));
+  arr.forEach(d=>out.push({key,keyLabel:keyLabelOf(key),doc:d,source:"doc"}));
+ });
+ const photos=state.photos||{};
+ Object.keys(photos).forEach(key=>{
+  const arr=photos[key];if(!Array.isArray(arr)||!arr.length)return;
+  arr.forEach(p=>{
+   if(!p||!p.data)return;
+   const mime=(String(p.data).match(/^data:([^;,]+)/)||[])[1]||"image/*";
+   out.push({key,keyLabel:keyLabelOf(key),source:"photo",doc:{name:(p.caption||"Скриншот страницы"),caption:p.caption||"Скриншот страницы",type:mime,size:Math.round(String(p.data).length*0.75),data:p.data}});
+  });
  });
  const rank=e=>e.keyLabel.indexOf("дата ")===0?dateSortKey(e.key):99999999;
  out.sort((a,b)=>rank(a)-rank(b)||String(a.doc.caption||a.doc.name).localeCompare(String(b.doc.caption||b.doc.name),"ru"));
  return out;
 }
+function keyLabelOf(key){return String(key).match(/^\d{2}\.\d{2}\.\d{4}$/)?("дата "+key):("тема "+key)}
+function appendixKind(e){return e.source==="photo"?"скриншот":docKind(e.doc)}
+function appendixContext(e){
+ const key=String(e.key);
+ if(/^\d{2}\.\d{2}\.\d{4}$/.test(key)){
+  let segs=[];try{if(typeof getSegmentsForDate==="function")segs=getSegmentsForDate(key)||[]}catch(err){}
+  const themes=segs.map(s=>"№ "+s.t.n+" «"+s.t.title+"»").join("; ");
+  return "День практики: "+key+(themes?" · Тема: "+themes:" · тема по графику не назначена");
+ }
+ const t=TOPICS.find(x=>x.n===Number(key));
+ if(!t)return "";
+ let dates=[];try{dates=getDatesForTopic(t)||[]}catch(err){}
+ return "Тема № "+t.n+" «"+t.title+"» · "+(dates.length?("дни практики: "+dates.join(", ")):"даты по графику не назначены");
+}
+function appendixTitle(e){return e.source==="photo"?"Скриншот страницы":(e.doc.caption||e.doc.name)}
+function appendixLine(e){return e.source==="photo"?("Скриншот страницы · "+esc(docSizeText(e.doc))):("Файл: "+esc(e.doc.name)+" · "+esc(docKind(e.doc))+" · "+esc(docSizeText(e.doc)))}
 function appendices(){
  const list=attachmentEntries();
  if(!list.length)return "";
- const pages=[`<div class="paper"><h1>ПРИЛОЖЕНИЯ</h1><p class="center">К отчётам по практике за все дни</p><p>Всего прикреплённых документов: ${list.length}.</p><ol class="appendix-toc">${list.map((e,i)=>`<li>${esc(e.keyLabel)} · ${esc(e.doc.caption||e.doc.name)} <span style="font-size:10pt">(${esc(docKind(e.doc))}, ${esc(docSizeText(e.doc))})</span></li>`).join("")}</ol><p>Документы прикреплены студентом в дневных отчётах и собраны в один раздел комплекта.</p><p class="signature">Студент ____________ · Руководитель практики ____________</p></div>`];
+ const pages=[`<div class="paper"><h1>ПРИЛОЖЕНИЯ</h1><p class="center">К отчётам по практике за все дни</p><p>Всего прикреплённых документов: ${list.length}.</p><ol class="appendix-toc">${list.map((e,i)=>`<li>${esc(e.keyLabel)} · ${esc(appendixTitle(e))} <span style="font-size:10pt">(${esc(appendixKind(e))}, ${esc(docSizeText(e.doc))})</span><br><span style="font-size:10pt">${esc(appendixContext(e))}</span></li>`).join("")}</ol><p>Документы прикреплены студентом в дневных отчётах и собраны в один раздел комплекта.</p><p class="signature">Студент ____________ · Руководитель практики ____________</p></div>`];
  list.forEach((e,i)=>{
-  const d=e.doc,isImg=String(d.type||"").startsWith("image/");
-  pages.push(`<div class="paper"><h1>ПРИЛОЖЕНИЕ № ${i+1}</h1><p><b>${esc(e.keyLabel)}</b> · ${esc(d.caption||d.name)}</p><p style="font-size:10pt">Файл: ${esc(d.name)} · ${esc(docKind(d))} · ${esc(docSizeText(d))}</p>${isImg?`<figure><img src="${d.data}" style="max-width:92%;max-height:200mm"><figcaption>${esc(d.caption||d.name)}</figcaption></figure>`:`<p>Файл прикреплён к дневному отчёту и сохранён в кабинете. Для вставки в отчёт откройте его кнопкой «Скачать файл» или выгрузите весь комплект через резервный JSON.</p>`}<p class="signature">Приложение № ${i+1} · Подпись студента __________ · Подпись руководителя __________</p></div>`);
+  const d=e.doc,isImg=isImgDoc(d),cap=e.source==="photo"?"Скриншот: "+(d.caption||"Скриншот страницы"):(d.caption||d.name);
+  pages.push(`<div class="paper"><h1>ПРИЛОЖЕНИЕ № ${i+1}</h1><p><b>${esc(e.keyLabel)}</b> · ${esc(appendixTitle(e))}</p><p><b>${esc(appendixContext(e))}</b></p><p style="font-size:10pt">${appendixLine(e)}</p>${isImg?`<figure><img src="${d.data}" style="max-width:92%;max-height:200mm"><figcaption>${esc(cap)}</figcaption></figure>`:`<p>Файл прикреплён к дневному отчёту и сохранён в кабинете. Для вставки в отчёт откройте его кнопкой «Скачать файл» или выгрузите весь комплект через резервный JSON.</p>`}<p class="signature">Приложение № ${i+1} · Подпись студента __________ · Подпись руководителя __________</p></div>`);
  });
  return pages.join("");
 }
@@ -275,7 +301,7 @@ function downloadAttachment(key,i){const d=(state.attachments[key]||[])[i];if(!d
 
 function attachmentsSummary(){const list=attachmentEntries();
  if(!list.length)return '<p class="intro">Пока документы не прикреплены. Откройте дневной отчёт и добавьте файлы — например техническое задание — они соберутся в раздел «Приложения».</p>';
- return `<p>Прикреплено документов: <b>${list.length}</b>. В печатный комплект добавляется раздел «Приложения» с описью и листом на каждый документ.</p><ol>${list.map(e=>`<li>${esc(e.keyLabel)} · ${esc(e.doc.caption||e.doc.name)} <span class="intro">(${esc(docKind(e.doc))}, ${esc(docSizeText(e.doc))})</span></li>`).join("")}</ol>`}
+ return `<p>Прикреплено документов и скриншотов: <b>${list.length}</b>. В печатный комплект добавляется раздел «Приложения» с описью и листом на каждый документ и каждый скриншот.</p><ol>${list.map(e=>`<li>${esc(e.keyLabel)} · ${esc(appendixTitle(e))} <span class="intro">(${esc(appendixKind(e))}, ${esc(docSizeText(e.doc))})</span><br><span class="intro">${esc(appendixContext(e))}</span></li>`).join("")}</ol>`}
 
 function buildDailyReports(){
  const sem=currentSemester(),sched=state.schedule[sem]||[],semTopics=TOPICS.filter(t=>t.sem===sem);
