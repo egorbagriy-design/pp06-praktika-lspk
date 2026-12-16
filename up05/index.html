@@ -74,7 +74,7 @@ function themeGuide(theme){
  return `<div id="themeGuide" style="margin-top:14px;padding:14px;border:1px solid #b8d0e7;border-radius:10px;background:#fff"><h3 style="margin:0 0 8px;color:#183653">Методическая подсказка по сквозной теме проекта</h3><p><b>Выбранная информационная система:</b> ${esc(theme)}.</p><p>Рассматривайте тему как проект разработки ИС: определите проблему и пользователей, исследуйте предметную область, сформулируйте требования, выберите архитектуру и средства, спроектируйте данные и алгоритмы, реализуйте функции, интерфейс и проверку.</p><h4>Рекомендуемые части проекта</h4><ol>${stages.map(x=>`<li>${esc(x)}</li>`).join("")}</ol><h4>Материалы, которые следует накопить</h4><ul><li>Паспорт проекта и матрица требований с критериями приемки.</li><li>Описание предметной области, глоссарий и схема бизнес-процесса.</li><li>Архитектурная схема и логическая модель данных.</li><li>Алгоритмы, исходный код и результаты запусков.</li><li>Макеты/скриншоты интерфейса и пользовательские сценарии.</li><li>План работ, журнал изменений, тест-кейсы и итоговая документация.</li></ul><h4>Связь с темами учебной практики ПМ.05</h4><p>Темы 1–8 первого семестра последовательно охватывают постановку задач, анализ предметной области, выбор модели и средств ИС, алгоритмизацию, программирование, интерфейс, управление проектом и разработку прототипа. Во втором семестре предусмотрены продолжение разработки, инструментальные средства, программные модули, тестирование, эксплуатационная и программная документация, оценка и дифференцированный зачёт.</p><p style="color:#687b8d;font-size:13px;margin-bottom:0">Подсказка служит ориентиром для выбранной сквозной темы; фактическое содержание и результаты фиксируйте в соответствии с заданием руководителя.</p></div>`;
 }
 
-const state={student:"",group:"И2Б",course:"2",specialty:"09.02.07 Информационные системы и программирование",notes:"",crossTheme:"",customThemes:[],semesterImport:"1",schedule:{1:[],2:[]},daily:{},final:{jobs:"",assessment:"",issues:"",skills:"",impressions:"",conclusion:""},grades:{},docs:{},photos:{},tables:{},attachments:{}};
+const state={student:"",group:"И2Б",course:"2",specialty:"09.02.07 Информационные системы и программирование",notes:"",crossTheme:"",customThemes:[],semesterImport:"1",schedule:{1:[],2:[]},daily:{},final:{jobs:"",assessment:"",issues:"",skills:"",impressions:"",conclusion:""},grades:{},docs:{},photos:{},tables:{},dailyTables:{},attachments:{}};
 let tab="profile",currentTopic=1,statusMsg="";
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -157,30 +157,33 @@ function mandatoryGuidance(t){
  const items=(t.requirements&&t.requirements.length)?t.requirements:["Указать цель и содержание работы по теме.","Описать фактически выполненные действия.","Представить подтверждающий результат: документ, схему, код, протокол или скриншот.","Пояснить связь результата с выбранной информационной системой."];
  return `<aside style="margin:12px 0;padding:14px;border:1px solid #e0b65a;border-left:4px solid #e0b65a;border-radius:8px;background:#fff8e8"><h3 style="margin:0 0 8px">Обязательные пункты для отчёта по теме ${t.n}</h3><p style="margin:0 0 8px">В отчёте необходимо отразить каждый пункт ниже и приложить подтверждение результата, где это возможно.</p><ul>${items.map(x=>`<li>${esc(x)}</li>`).join("")}</ul><p style="margin:8px 0 0"><b>Результат сдачи по теме:</b> ${esc(t.deliver)}</p></aside>`;
 }
-function renderDiaryTopic(){let t=TOPICS.find(x=>x.n===currentTopic),v=state.daily[t.n]||{actions:"",result:"",problems:"",conclusion:""};let photos=state.photos[t.n]||[];let tb=state.tables[t.n]||{rows:3,cols:3,cells:[]};$("app").innerHTML=`<h2>Дневной отчёт · тема ${t.n}</h2><p class="intro">${esc(t.title)} · ${t.hours} часов · дата: ${getDatesForTopic(t).map(esc).join(", ")||"из графика JSON не назначена"}</p>
+function renderDiaryTopic(){let t=TOPICS.find(x=>x.n===currentTopic),v=state.daily[t.n]||{actions:"",result:"",problems:"",conclusion:""};let photos=state.photos[t.n]||[];const tbList=tableListOf(t.n),tb=tbList[tbList.length-1]||{rows:3,cols:3,cells:[]},tbHtml=tableEditors(t.n);$("app").innerHTML=`<h2>Дневной отчёт · тема ${t.n}</h2><p class="intro">${esc(t.title)} · ${t.hours} часов · дата: ${getDatesForTopic(t).map(esc).join(", ")||"из графика JSON не назначена"}</p>
 ${mandatoryGuidance(t)}
 <label>Выполненные действия и ход работы</label><textarea id="actions">${esc(v.actions)}</textarea><label>Результат выполнения (ссылки на файлы, макеты, фрагменты)</label><textarea id="result">${esc(v.result)}</textarea><label>Затруднения и способы их решения</label><textarea id="problems">${esc(v.problems)}</textarea><label>Вывод / самооценка</label><textarea id="conclusion">${esc(v.conclusion)}</textarea>
-<h3>Фотографии и скриншоты с подписями</h3><input id="photoFile" type="file" accept="image/*" multiple><div id="photos">${photos.map((p,i)=>`<div class="photo"><img src="${p.data}"><input data-caption="${i}" value="${esc(p.caption)}" placeholder="Подпись к фото"><button class="danger" onclick="removePhoto(${i})">Удалить</button></div>`).join("")}</div>
+<h3>Фотографии и скриншоты с подписями</h3><input id="photoFile" type="file" accept="image/*" multiple><div id="photos">${photos.map((p,i)=>`<div class="photo"><img src="${p.data}"><input data-caption="${i}" value="${esc(p.caption)}" placeholder="Рисунок 1. …"><button class="danger" onclick="removePhoto(${i})">Удалить</button></div>`).join("")}</div>
 <h3>Документы, подтверждающие работу за тему</h3><p class="intro">Прикрепите файлы: техническое задание, specification, макеты, отчёты о проверке, сканы подписанных форм. Все прикреплённые документы собираются в раздел «Приложения» итогового комплекта за все дни практики.</p><input id="docFile" type="file" multiple><div id="docs">${docList(state.attachments[currentTopic],currentTopic)}</div>
-<h3>Таблица отчёта (можно менять число строк и столбцов)</h3><div class="grid2"><div><label>Строки</label><input type="number" id="tableRows" min="1" max="20" value="${tb.rows}"></div><div><label>Столбцы</label><input type="number" id="tableCols" min="1" max="12" value="${tb.cols}"></div></div><div class="row"><button id="makeTable">Создать / изменить таблицу</button></div><div id="tableEditor">${tableEditor(tb)}</div>
+<h3>Таблицы отчёта (можно добавить несколько)</h3><p class="intro">Добавляйте столько таблиц, сколько нужно: этапы работы, сравнение вариантов, результаты проверок, расчёты. Ячейки и названия сохраняются автоматически.</p>
+<div class="grid2"><div><label>Название таблицы</label><input id="tableTitle" placeholder="Например, «Сравнение конкурентов»"></div><div><label>Строки</label><input type="number" id="tableRows" min="1" max="25" value="${tb.rows}"></div></div>
+<div class="row"><label style="margin:0">Столбцы</label><input type="number" id="tableCols" min="1" max="12" value="${tb.cols}" style="max-width:110px"></div>
+<div class="row"><button id="makeTable" type="button">Добавить таблицу</button>${tbList.length?'<button id="removeTable" type="button" class="danger">Удалить последнюю таблицу</button>':''}</div><div id="tableEditors">${tbHtml}</div>
 <div class="row"><button class="primary" id="saveDaily">Сохранить дневной отчёт</button><button onclick="openTopic(${t.n})">← К теории и заданиям темы</button><button onclick="showTab('topics')">← Все темы</button><button onclick="window.scrollTo({top:0,behavior:'smooth'})">↑ Наверх</button></div>`;bindDiary()}
-function tableEditor(tb){let cells=tb.cells||[];let out='<table><tbody>';for(let r=0;r<tb.rows;r++){out+='<tr>';for(let c=0;c<tb.cols;c++)out+=`<td><input data-cell="${r},${c}" value="${esc(cells[r]?.[c]||"")}" placeholder="Ячейка ${r+1}.${c+1}"></td>`;out+='</tr>'}return out+'</tbody></table>'}
+
 /* Черновик дневника: значения полей, подписи фото и ячейки таблицы пишутся
    в состояние сразу, чтобы перерисовка панели (добавление фото, изменение
    таблицы, смена вкладки) не стирала то, что студент уже набрал. */
 function saveDiaryDraft(){
+ saveTableTitles();
  if(!$("actions")||!$("result")||!$("problems")||!$("conclusion"))return;
  state.daily[currentTopic]={actions:$("actions").value,result:$("result").value,problems:$("problems").value,conclusion:$("conclusion").value};
  const ps=state.photos[currentTopic];
  document.querySelectorAll("[data-caption]").forEach(inp=>{const i=Number(inp.dataset.caption);if(ps&&ps[i])ps[i].caption=inp.value});
- const tb=state.tables[currentTopic];
- if(tb&&Array.isArray(tb.cells))document.querySelectorAll("[data-cell]").forEach(inp=>{const [r,c]=inp.dataset.cell.split(",").map(Number);(tb.cells[r]=tb.cells[r]||[])[c]=inp.value});
+ document.querySelectorAll("[data-cell]").forEach(inp=>{const p=inp.dataset.cell.split(",");const tb=tableListOf(p[0])[Number(p[1])];if(tb&&Array.isArray(tb.cells)){(tb.cells[Number(p[2])]=tb.cells[Number(p[2])]||[])[Number(p[3])]=inp.value}});
  persist();
 }
 let dailySaveTimer=null;
 function scheduleDailySave(){clearTimeout(dailySaveTimer);dailySaveTimer=setTimeout(saveDiaryDraft,400)}
-function bindDiary(){const f=$("photoFile"),df=$("docFile");if(df)df.onchange=()=>{saveDiaryDraft();addDocs(currentTopic,df.files);df.value=""};document.querySelectorAll("[data-doc-caption]").forEach(el=>el.oninput=()=>scheduleDailySave());["actions","result","problems","conclusion"].forEach(k=>{const el=$(k);if(el)el.oninput=()=>scheduleDailySave()});document.querySelectorAll("[data-cell],[data-caption]").forEach(el=>el.oninput=()=>scheduleDailySave());f.onchange=async()=>{saveDiaryDraft();let arr=state.photos[currentTopic]||[];for(let file of f.files){if(!file.type.startsWith("image/")){alert("Предупреждение: выбранный файл не является изображением.");continue}let data=await new Promise((res,rej)=>{let rd=new FileReader();rd.onload=()=>res(rd.result);rd.onerror=rej;rd.readAsDataURL(file)});arr.push({data,caption:file.name})}state.photos[currentTopic]=arr;persist();renderDiaryTopic()};
-$("makeTable").onclick=()=>{saveDiaryDraft();let rows=Math.min(20,Math.max(1,Number($("tableRows").value)||1)),cols=Math.min(12,Math.max(1,Number($("tableCols").value)||1)),old=state.tables[currentTopic]||{cells:[]},cells=Array.from({length:rows},(_,r)=>Array.from({length:cols},(_,c)=>old.cells?.[r]?.[c]||""));state.tables[currentTopic]={rows,cols,cells};$("tableEditor").innerHTML=tableEditor(state.tables[currentTopic])};
+function bindDiary(){const f=$("photoFile"),df=$("docFile");if(df)df.onchange=()=>{saveDiaryDraft();addDocs(currentTopic,df.files);df.value=""};document.querySelectorAll("[data-doc-caption]").forEach(el=>el.oninput=()=>scheduleDailySave());["actions","result","problems","conclusion"].forEach(k=>{const el=$(k);if(el)el.oninput=()=>scheduleDailySave()});document.querySelectorAll("[data-cell],[data-caption],[data-table-title]").forEach(el=>el.oninput=()=>scheduleDailySave());f.onchange=async()=>{saveDiaryDraft();let arr=state.photos[currentTopic]||[];for(let file of f.files){if(!file.type.startsWith("image/")){alert("Предупреждение: выбранный файл не является изображением.");continue}let raw=await new Promise((res,rej)=>{let rd=new FileReader();rd.onload=()=>res(rd.result);rd.onerror=rej;rd.readAsDataURL(file)});let data=await compressImageData(raw,1400,0.8);arr.push({data,caption:file.name})}state.photos[currentTopic]=arr;persist();renderDiaryTopic()};
+$("makeTable").onclick=()=>{saveDocCaptions();saveDiaryDraft();saveTableTitles();let title=($("tableTitle")||{}).value||"",rows=Math.min(20,Math.max(1,Number($("tableRows").value)||1)),cols=Math.min(12,Math.max(1,Number($("tableCols").value)||1));addTable(currentTopic,title,rows,cols);persist();renderDiaryTopic()};if($("removeTable"))$("removeTable").onclick=()=>{saveDocCaptions();saveDiaryDraft();saveTableTitles();removeTable(currentTopic,tableListOf(currentTopic).length-1);persist();renderDiaryTopic()};
 $("saveDaily").onclick=()=>{clearTimeout(dailySaveTimer);saveDocCaptions();saveDiaryDraft();alert("Дневной отчёт темы "+currentTopic+" сохранён в браузере.");};
 }
 function removePhoto(i){saveDocCaptions();saveDiaryDraft();state.photos[currentTopic].splice(i,1);persist();renderDiaryTopic()}
@@ -230,6 +233,81 @@ function dateSortKey(s){let m=String(s).match(/^(\d{2})\.(\d{2})\.(\d{4})$/);ret
 
 /* Прикреплённые документы дня: хранятся в state.attachments[тема или дата].
    В печатный комплект попадают как раздел «Приложения» за все дни практики. */
+
+/* Таблицы дневного отчёта: их может быть несколько. Для дневника по темам хранятся
+   в state.tables[тема], для дневника по датам — в state.dailyTables[дата].
+   Старый формат (одна таблица без названия) поднимается в массив автоматически. */
+function tableListOf(key){
+ const box=(typeof DATE_MODE!=="undefined"&&DATE_MODE)?(state.dailyTables=state.dailyTables||{}):(state.tables=state.tables||{});
+ let list=box[key];
+ if(!Array.isArray(list)){
+  list=(list&&list.rows)?[{title:"",rows:list.rows,cols:list.cols,cells:list.cells||[]}]:[];
+  box[key]=list;
+ }
+ return list;
+}
+function tableTitleOf(list,i){return (list[i]&&list[i].title)||(list.length>1?("Таблица "+(i+1)):"Таблица отчёта")}
+function tableEditor(tb,key,attr,idx){
+ const cells=tb.cells||[];let out='<table><tbody>';
+ for(let r=0;r<(tb.rows||0);r++){out+='<tr>';for(let c=0;c<(tb.cols||0);c++)out+=`<td><input ${attr}="${key},${idx},${r},${c}" value="${esc(cells[r]?.[c]||"")}" placeholder="Ячейка ${r+1}.${c+1}"></td>`;out+='</tr>'}
+ return out+'</tbody></table>';
+}
+function tableEditors(key){
+ const list=tableListOf(key);
+ if(!list.length)return '<p class="intro">Таблицы не добавлены.</p>';
+ const attr=(typeof DATE_MODE!=="undefined"&&DATE_MODE)?"data-daily-cell":"data-cell";
+ return list.map((tb,i)=>`<div class="table-block" style="margin:10px 0;padding:10px;border:1px solid #ddd;border-radius:8px"><label>Название таблицы ${list.length>1?("&nbsp;"+(i+1)+" из "+list.length):""}</label><input data-table-title="${esc(key)},${i}" value="${esc(tableTitleOf(list,i))}" placeholder="Например, «Сравнение конкурентов»">${tableEditor(tb,key,attr,i)}</div>`).join("");
+}
+function saveTableTitles(){document.querySelectorAll("[data-table-title]").forEach(inp=>{const [key,i]=inp.dataset.tableTitle.split(",");const list=tableListOf(key);if(list[Number(i)])list[Number(i)].title=inp.value})}
+function addTable(key,title,rows,cols){
+ const list=tableListOf(key);
+ const old=list[list.length-1]||{cells:[]};
+ list.push({title:String(title||"").trim(),rows:rows,cols:cols,cells:Array.from({length:rows},(_,r)=>Array.from({length:cols},(_,c)=>old.cells?.[r]?.[c]||""))});
+}
+function removeTable(key,i){
+ const list=tableListOf(key);
+ list.splice(Number(i),1);
+ if(!list.length){const box=(typeof DATE_MODE!=="undefined"&&DATE_MODE)?state.dailyTables:state.tables;if(box)delete box[key]}
+}
+function printableTables(key){
+ const list=tableListOf(key);
+ return list.map((tb,i)=>{
+  if(!tb||!tb.rows||!tb.cols)return "";
+  const body=(tb.cells||[]).slice(0,tb.rows).map(r=>`<tr>${Array.from({length:tb.cols},(_,c)=>`<td>${esc((r&&r[c])||"")}</td>`).join("")}</tr>`).join("");
+  return `<h3>${esc(tableTitleOf(list,i))}${list.length>1?" · "+(i+1)+" из "+list.length:""}</h3><table class="daily-table"><tbody>${body}</tbody></table>`;
+ }).join("");
+}
+/* Подписи скриншотов в стиле ГОСТ: «Рисунок N. …», нумерация внутри дня/темы. */
+function figureCaption(key,i,p){
+ const text=String((p&&p.caption)||"").trim();
+ return "Рисунок "+(i+1)+". "+(text||"Подтверждение выполненной работы");
+}
+function figureImg(p,cap){return `<figure><img src="${p.data}" style="max-width:90%;max-height:65mm"><figcaption>${esc(cap)}</figcaption></figure>`}
+
+/* Хранилище браузера (~5 МБ) быстро заполняется скриншотами в base64.
+   Изображения сжимаем в JPEG до разумного размера, чтобы они точно сохранялись. */
+function compressImageData(dataUrl,maxSide,quality){
+ return new Promise(function(res){
+  try{
+   if(!/^data:image\/(png|jpe?g|webp|gif|bmp);/i.test(String(dataUrl))){res(dataUrl);return}
+   const img=new Image();
+   img.onload=function(){
+    try{
+     const w=img.naturalWidth||img.width,h=img.naturalHeight||img.height;
+     if(!w||!h){res(dataUrl);return}
+     const k=Math.min(1,(maxSide||1400)/Math.max(w,h));
+     const cw=Math.max(1,Math.round(w*k)),ch=Math.max(1,Math.round(h*k));
+     const cv=document.createElement("canvas");cv.width=cw;cv.height=ch;
+     const ctx=cv.getContext("2d");ctx.fillStyle="#fff";ctx.fillRect(0,0,cw,ch);ctx.drawImage(img,0,0,cw,ch);
+     const out=cv.toDataURL("image/jpeg",quality||0.8);
+     res(out.length<dataUrl.length?out:dataUrl);
+    }catch(e){res(dataUrl)}
+   };
+   img.onerror=function(){res(dataUrl)};
+   img.src=dataUrl;
+  }catch(e){res(dataUrl)}
+ });
+}
 function attachmentList(key){return (state.attachments&&state.attachments[key])||[]}
 function docList(list,key){list=list||[];if(!list.length)return '<p class="intro">Документы не прикреплены.</p>';
  return list.map((d,i)=>`<div class="doc-item"><input class="doc-name" data-doc-caption="${esc(key)},${i}" value="${esc(d.caption)}" placeholder="Название документа, например «Техническое задание»"><button class="danger" onclick="removeDoc('${esc(key)}',${i})">Удалить</button></div>`).join("")}
@@ -264,7 +342,7 @@ function attachmentEntries(){
   arr.forEach(p=>{
    if(!p||!p.data)return;
    const mime=(String(p.data).match(/^data:([^;,]+)/)||[])[1]||"image/*";
-   out.push({key,keyLabel:keyLabelOf(key),source:"photo",doc:{name:(p.caption||"Скриншот страницы"),caption:p.caption||"Скриншот страницы",type:mime,size:Math.round(String(p.data).length*0.75),data:p.data}});
+   out.push({key,keyLabel:keyLabelOf(key),source:"photo",doc:{name:figureCaption(key,photos[key].indexOf(p),p),caption:figureCaption(key,photos[key].indexOf(p),p),type:mime,size:Math.round(String(p.data).length*0.75),data:p.data}});
   });
  });
  const rank=e=>e.keyLabel.indexOf("дата ")===0?dateSortKey(e.key):99999999;
@@ -291,8 +369,9 @@ function appendices(){
  const list=attachmentEntries();
  if(!list.length)return "";
  const pages=[`<div class="paper"><h1>ПРИЛОЖЕНИЯ</h1><p class="center">К отчётам по практике за все дни</p><p>Всего прикреплённых документов: ${list.length}.</p><ol class="appendix-toc">${list.map((e,i)=>`<li>${esc(e.keyLabel)} · ${esc(appendixTitle(e))} <span style="font-size:10pt">(${esc(appendixKind(e))}, ${esc(docSizeText(e.doc))})</span><br><span style="font-size:10pt">${esc(appendixContext(e))}</span></li>`).join("")}</ol><p>Документы прикреплены студентом в дневных отчётах и собраны в один раздел комплекта.</p><p class="signature">Студент ____________ · Руководитель практики ____________</p></div>`];
+ let photoNo=0;
  list.forEach((e,i)=>{
-  const d=e.doc,isImg=isImgDoc(d),cap=e.source==="photo"?"Скриншот: "+(d.caption||"Скриншот страницы"):(d.caption||d.name);
+  const d=e.doc,isImg=isImgDoc(d),cap=e.source==="photo"?figureCaption(e.key,photoNo++,d):(d.caption||d.name);
   pages.push(`<div class="paper"><h1>ПРИЛОЖЕНИЕ № ${i+1}</h1><p><b>${esc(e.keyLabel)}</b> · ${esc(appendixTitle(e))}</p><p><b>${esc(appendixContext(e))}</b></p><p style="font-size:10pt">${appendixLine(e)}</p>${isImg?`<figure><img src="${d.data}" style="max-width:92%;max-height:200mm"><figcaption>${esc(cap)}</figcaption></figure>`:`<p>Файл прикреплён к дневному отчёту и сохранён в кабинете. Для вставки в отчёт откройте его кнопкой «Скачать файл» или выгрузите весь комплект через резервный JSON.</p>`}<p class="signature">Приложение № ${i+1} · Подпись студента __________ · Подпись руководителя __________</p></div>`);
  });
  return pages.join("");
@@ -307,7 +386,7 @@ function buildDailyReports(){
  const sem=currentSemester(),sched=state.schedule[sem]||[],semTopics=TOPICS.filter(t=>t.sem===sem);
  if(!sched.length)return semTopics.map(t=>{
   const v=state.daily[t.n]||{};
-  return `<div class="paper"><p class="center">Дата выполнения практики: __________________</p><h1>ОТЧЁТ ПО УЧЕБНОЙ ПРАКТИКЕ · ТЕМА ${t.n}</h1><p><b>Тема:</b> ${esc(t.title)}</p><p><b>Задание:</b> ${esc(t.tasks)}</p>${dailyFields(v)}${dailyTable(t.n)}${dailyPhotos(t.n)}<p class="signature">Дата: __________ · Подпись студента __________</p></div>`;
+  return `<div class="paper"><p class="center">Дата выполнения практики: __________________</p><h1>ОТЧЁТ ПО УЧЕБНОЙ ПРАКТИКЕ · ТЕМА ${t.n}</h1><p><b>Тема:</b> ${esc(t.title)}</p><p><b>Задание:</b> ${esc(t.tasks)}</p>${dailyFields(v)}${printableTables(t.n)}${topicCoveredBySchedule(t)?"":dailyPhotos(t.n)}<p class="signature">Дата: __________ · Подпись студента __________</p></div>`;
  }).join("");
  let total=0, intervals=[];
  for(const d of sched){const begin=total,end=total+d.hours;let cursor=0,segments=[];
@@ -315,18 +394,28 @@ function buildDailyReports(){
   intervals.push({date:d.date,hours:d.hours,segments});total=end;
  }
  intervals.sort((a,b)=>dateSortKey(a.date)-dateSortKey(b.date));
+ const printedTopics=new Set();
  return intervals.map((day,dayIndex)=>{
   const segmentReports=day.segments.map(({t,hours})=>{
    const v=state.daily[t.n]||{};
-   return `<section style="margin:10px 0"><h3>Тема ${t.n} · ${esc(t.title)} <small>(${hours} ч. по графику)</small></h3><p><b>Задание на день:</b> ${esc(t.tasks)}</p>${dailyFields(v)}${dailyTable(t.n)}</section>`;
+   return `<section style="margin:10px 0"><h3>Тема ${t.n} · ${esc(t.title)} <small>(${hours} ч. по графику)</small></h3><p><b>Задание на день:</b> ${esc(t.tasks)}</p>${dailyFields(v)}${printableTables(t.n)}</section>`;
   }).join("");
   const themeSummary=day.segments.map(s=>`${s.t.n}. ${esc(s.t.title)}`).join("; ");
-  return `<div class="paper"><p class="center">Дата: ${esc(day.date)} · День практики № ${dayIndex+1}</p><h1>ОТЧЁТЫ ПО УЧЕБНОЙ ПРАКТИКЕ</h1><p><b>ПМ.05:</b> Проектирование и разработка информационных систем</p><p><b>Тема дня:</b> ${themeSummary}</p>${segmentReports}${day.segments.length?dailyPhotos(day.segments[0].t.n):""}<p class="signature">Дата: ${esc(day.date)} · Подпись студента __________</p> </div>`;
+  return `<div class="paper"><p class="center">Дата: ${esc(day.date)} · День практики № ${dayIndex+1}</p><h1>ОТЧЁТЫ ПО УЧЕБНОЙ ПРАКТИКЕ</h1><p><b>ПМ.05:</b> Проектирование и разработка информационных систем</p><p><b>Тема дня:</b> ${themeSummary}</p>${segmentReports}${dailyPhotos(day.segments.map(s=>s.t.n).filter(n=>{if(printedTopics.has(n))return false;printedTopics.add(n);return true}))}<p class="signature">Дата: ${esc(day.date)} · Подпись студента __________</p> </div>`;
  }).join("");
 }
 function dailyFields(v){return `<h3>Содержание отчёта / выполненные действия</h3><p>${esc(v.actions||"________________________________________________________________")}</p><h3>Результат выполнения</h3><p>${esc(v.result||"________________________________________________________________")}</p><h3>Затруднения и способы решения</h3><p>${esc(v.problems||"________________________________________________________________")}</p><h3>Вывод</h3><p>${esc(v.conclusion||"________________________________________________________________")}</p>`}
 function dailyTable(n){const tb=state.tables[n];if(!tb||!Array.isArray(tb.cells)||!tb.rows||!tb.cols)return "";const body=tb.cells.slice(0,tb.rows).map(r=>`<tr>${Array.from({length:tb.cols},(_,c)=>`<td>${esc((r&&r[c])||"")}</td>`).join("")}</tr>`).join("");return `<h3>Таблица отчёта</h3><table class="daily-table"><tbody>${body}</tbody></table>`}
-function dailyPhotos(n){const photos=state.photos[n]||[];return photos.map(p=>`<figure><img src="${p.data}" style="max-width:90%;max-height:65mm"><figcaption>${esc(p.caption)}</figcaption></figure>`).join("")}
+function topicCoveredBySchedule(t){
+ const sched=(state.schedule&&state.schedule[t.sem])||[];
+ if(!sched.length)return false;
+ const topics=TOPICS.filter(x=>x.sem===t.sem);
+ const start=topics.filter(x=>x.n<t.n).reduce((a,x)=>a+x.hours,0),end=start+t.hours;
+ let cur=0;
+ for(const d of sched){const a=cur,b=cur+(d.hours||0);if(Math.max(a,start)<Math.min(b,end))return true;cur=b}
+ return false;
+}
+function dailyPhotos(keys,start){let i=(start||0)|0,out="";(Array.isArray(keys)?keys:[keys]).forEach(k=>{(state.photos[k]||[]).forEach(p=>{out+=figureImg(p,figureCaption(k,i,p));i++})});return out}
 function openPreview(){saveDiaryDraft();if(tab==="final"){Object.keys(state.final).forEach(k=>{let el=$("final_"+k);if(el)state.final[k]=el.value})}persist();$("previewPages").innerHTML=makeDocuments();$("previewRoot").classList.remove("hidden")}
 function closePreview(){$("previewRoot").classList.add("hidden")}
 function makeDocuments(){let student=esc(state.student||"________________________________"),group=esc(state.group||"И2Б"),course=esc(state.course||"3"),spec=esc(state.specialty),year="2026–2027";
