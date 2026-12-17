@@ -118,7 +118,9 @@ function pp06TitlePage(type){
     печатается динамический текст из активной практики и её вида. */
  const white=(x,y,w,h)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#fff"/>`;
  const CX=318.6; // оптическая центровка строк исходных макетов
- const kindUp=practiceKind().toUpperCase();
+ /* В заголовках нужен родительный падеж («по производственной практике»),
+    practiceKind() даёт именительный — «производственная» звучало бы ошибочно. */
+ const kindUp=practiceKindDative().toUpperCase();
  const mod=esc(pp06ModuleLabel());
  const spec=esc(practiceSpecialty());
  const yr=esc(practiceYear());
@@ -128,21 +130,26 @@ function pp06TitlePage(type){
   overlays=white(222,309.5,194,16)+svgText(CX,323,`по ${practiceKind()} практике`,'middle',186,{size:12})
    +white(162,325.5,356,15)+svgText(CX,337.5,mod.toUpperCase(),'middle',348,{size:11})
    +white(97,340,444,16.5)+svgText(CX,352.5,`специальность ${spec}`,'middle',436,{size:12});
-  overlays+=svgText(311.9,538.0,`Студента группы ${safeGroup} с/о`,'start',241)+svgText(311.9,554.1,safeFio,'start',241);
-  if(yr!=='2026')overlays+=white(301,759,36,14)+svgText(CX,770,yr,'middle',32,{size:11});
+  /* Блок «Студента группы … / ФИО / руководители» — правая колонка макета.
+     ФИО и руководителей печатаем на новых строках, чтобы не налезать на фоновый текст. */
+  overlays+=svgText(311.9,538.0,`Студента группы ${safeGroup} с/о`,'start',241)+svgText(311.9,552.0,safeFio,'start',241);
+  /* Год в макете — второй строкой под словом «Ленинградская»; закрываем только его. */
+  if(yr!=='2026')overlays+=white(296,761,44,12)+svgText(CX,770,yr,'middle',32,{size:11});
  }else if(type==='reports'){
   file='title-pages/reports.png';
   overlays=white(147,263,343,18)+svgText(CX,277.5,`ОТЧЕТЫ ПО ${kindUp} ПРАКТИКЕ`,'middle',335,{size:13,weight:'bold'})
    +white(161,289.5,315,16)+svgText(CX,301.5,mod,'middle',307,{size:12})
    +white(97,437.5,443,16)+svgText(CX,449.5,`специальности ${spec}`,'middle',435,{size:12});
-  overlays+=svgText(285.0,392.2,`: ${safeFio}`,'start',295)+svgText(319.0,420.7,`${safeGroup} группа`,'middle',137);
+  /* «студента(ки)» на фоне заканчивается на x≈279 — ФИО печатаем сразу за ним, без двоеточия. */
+  overlays+=svgText(285.0,392.2,safeFio,'start',295)+svgText(319.0,420.7,`${safeGroup} группа`,'middle',137);
   if(yr!=='2026')overlays+=white(301,762,36,14)+svgText(CX,773.5,yr,'middle',32,{size:11});
  }else{
   file='title-pages/final.png';
   overlays=white(110,238.5,417,19)+svgText(CX,253.5,`ИТОГОВЫЙ ОТЧЕТ ПО ${kindUp} ПРАКТИКЕ`,'middle',409,{size:13,weight:'bold'})
    +white(128,265,387,15.5)+svgText(CX,276.5,mod.toUpperCase(),'middle',379,{size:11.5})
    +white(97,416.5,443,16)+svgText(CX,428.5,`специальности ${spec}`,'middle',435,{size:12});
-  overlays+=svgText(285.0,342.9,`: ${safeFio}`,'start',295)+svgText(319.0,399.9,`${safeGroup} группа`,'middle',130.0);
+  /* «студента(ки)» на фоне до x≈275 — ФИО печатаем сразу за ним, без двоеточия. */
+  overlays+=svgText(281.0,342.9,safeFio,'start',299)+svgText(319.0,399.9,`${safeGroup} группа`,'middle',130.0);
   if(yr!=='2026')overlays+=white(301,760,36,14)+svgText(CX,772,yr,'middle',32,{size:11});
  }
  const orgName=esc(String(st.orgSupervisor||'').trim());
@@ -152,18 +159,18 @@ function pp06TitlePage(type){
  if(type==='diary'){
   if(baseName)overlays+=svgText(297.6,500.0,`База практики: ${esc(baseName)}`,'middle',450);
   if(projectName)overlays+=svgText(297.6,516.0,`Проект: ${esc(projectName)}`,'middle',450);
-  if(orgName)overlays+=`<rect x="310" y="573" width="205" height="16" fill="white"/>`+svgText(311.9,585.0,orgName,'start',200);
-  if(collegeName)overlays+=`<rect x="310" y="623" width="205" height="16" fill="white"/>`+svgText(311.9,635.0,collegeName,'start',200);
+  if(orgName)overlays+=`<rect x="310" y="573" width="205" height="16" fill="white"/>`+svgText(311.9,585.0,orgName,'start',200,{size:12});
+  if(collegeName)overlays+=`<rect x="310" y="623" width="205" height="16" fill="white"/>`+svgText(311.9,635.0,collegeName,'start',200,{size:12});
  }else if(type==='reports'){
   if(baseName)overlays+=svgText(297.6,470.0,`База практики: ${esc(baseName)}`,'middle',450);
   if(projectName)overlays+=svgText(297.6,486.0,`Проект: ${esc(projectName)}`,'middle',450);
-  if(orgName)overlays+=`<rect x="257" y="550" width="145" height="16" fill="white"/>`+svgText(258,562.0,orgName,'start',140);
-  if(collegeName)overlays+=`<rect x="347" y="577" width="115" height="16" fill="white"/>`+svgText(348,589.0,collegeName,'start',110);
+  if(orgName)overlays+=`<rect x="284" y="550" width="90" height="16" fill="white"/>`+svgText(285,562.0,orgName,'start',88,{size:10});
+  if(collegeName)overlays+=`<rect x="343" y="577" width="119" height="16" fill="white"/>`+svgText(344,589.0,collegeName,'start',117,{size:10});
  }else{
   if(baseName)overlays+=svgText(297.6,470.0,`База практики: ${esc(baseName)}`,'middle',450);
   if(projectName)overlays+=svgText(297.6,486.0,`Проект: ${esc(projectName)}`,'middle',450);
-  if(orgName)overlays+=`<rect x="257" y="501" width="145" height="16" fill="white"/>`+svgText(258,513.0,orgName,'start',140);
-  if(collegeName)overlays+=`<rect x="347" y="528" width="115" height="16" fill="white"/>`+svgText(348,540.0,collegeName,'start',110);
+  if(orgName)overlays+=`<rect x="284" y="501" width="90" height="16" fill="white"/>`+svgText(285,513.0,orgName,'start',88,{size:10});
+  if(collegeName)overlays+=`<rect x="343" y="528" width="119" height="16" fill="white"/>`+svgText(344,540.0,collegeName,'start',117,{size:10});
  }
  return `<section class="pp06-title-sheet pp06-title-image"><img class="pp06-title-image-bg" src="${file}" alt=""><svg class="pp06-title-overlay" viewBox="0 0 595.3 841.9" preserveAspectRatio="none" aria-hidden="true">${overlays}</svg></section>`;
 }
