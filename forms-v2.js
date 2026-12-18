@@ -22,10 +22,10 @@ function pp06Competencies(){
  const n=pp06ModuleNumber();
  const fallback=PP06_DATA?.competencies;
  if(Array.isArray(fallback)&&fallback.length)return fallback;
- return [1,2,3,4,5].map(i=>({code:`ПК ${n}.${i}`,text:`Освоение показателя профессионального компонента ${n}.${i} в ходе ${practiceKind()} практики`}));
+ return [1,2,3,4,5].map(i=>({code:`ПК ${n}.${i}`,text:`Освоение показателя профессионального компонента ${n}.${i} в ходе ${practiceKindDative()} практики`}));
 }
 function pp06OrgValue(key){return esc(String(st[key]??'').trim()||'________________________________________');}
-function kindUp(){return practiceKind().toUpperCase();}
+function kindUp(){return practiceKindDative().toUpperCase();}
 function pp06PracticeMeta(){
  const S=activeSchedule(),days=S.days||[],total=slots().length;
  return {start:days.length?date(days[0].date):'________________',end:days.length?date(days.at(-1).date):'________________',total,period:days.length?`${date(days[0].date)} — ${date(days.at(-1).date)}`:'________________'};
@@ -75,13 +75,13 @@ window.printDoc=function(type){
  }
  if(type==='attestation'){
   const comps=pp06Competencies().map(c=>`<tr><td>${e(c.code)}</td><td>${e(c.text)}</td><td>________</td></tr>`).join('');
-  out=paper(h(`АТТЕСТАЦИОННЫЙ ЛИСТ ПО ${kindUp()} ПРАКТИКЕ`)+`<p>Студент(ка) ${e(profileFio())} группы ${e(profileGroup())} прошёл(ла) ${practiceKind()} практику по ${e(pp06ModuleLabel())} в объёме <b>${meta.total} часов</b> с ${start} по ${end} в ${pp06OrgValue('org')}.</p><table><thead><tr><th>Код</th><th>Результат обучения</th><th>Степень освоения / оценка</th></tr></thead><tbody>${comps}</tbody></table><p>Итоговая оценка: __________</p><p>Руководитель организации: __________ / __________ &nbsp; М.П.</p><p>Руководитель практики от организации: __________ / ${pp06OrgValue('orgSupervisor')}</p><p>Руководитель практики от колледжа: __________ / ${pp06OrgValue('collegeSupervisor')}</p>`);
+  out=paper(h(`АТТЕСТАЦИОННЫЙ ЛИСТ ПО ${kindUp()} ПРАКТИКЕ`)+`<p>Студент(ка) ${e(profileFio())} группы ${e(profileGroup())} прошёл(ла) ${practiceKindAccusative()} практику по ${e(pp06ModuleLabel())} в объёме <b>${meta.total} часов</b> с ${start} по ${end} в ${pp06OrgValue('org')}.</p><table><thead><tr><th>Код</th><th>Результат обучения</th><th>Степень освоения / оценка</th></tr></thead><tbody>${comps}</tbody></table><p>Итоговая оценка: __________</p><p>Руководитель организации: __________ / __________ &nbsp; М.П.</p><p>Руководитель практики от организации: __________ / ${pp06OrgValue('orgSupervisor')}</p><p>Руководитель практики от колледжа: __________ / ${pp06OrgValue('collegeSupervisor')}</p>`);
  }
  if(type==='info'){
   out=paper(h('ИНФОРМАЦИОННАЯ КАРТА')+`<h3>Сведения о студенте и практике</h3>${pp06StudentTable()}<h3>Сведения о базе практики</h3>${pp06OrgTable()}<p>Подтверждаю достоверность сведений: __________________ / __________________</p><p>М.П.</p>`);
  }
  if(type==='certificate'){
-  out=paper(h('СПРАВКА')+`<p>Дана студенту(ке) ${e(profileFio())} группы ${e(profileGroup())} специальности ${e(practiceSpecialty())} в том, что в период с <b>${start}</b> по <b>${end}</b> он(а) проходил(а) ${practiceKind()} практику по ${e(pp06ModuleLabel())} в организации ${pp06OrgValue('org')} в объёме ${meta.total} часов.</p><p>Период практики: ${start} — ${end}.</p><p>Руководитель организации: ${pp06OrgValue('orgHead')} __________________</p><p>Руководитель практики от колледжа: ${pp06OrgValue('collegeSupervisor')}</p><p>М.П.</p>`);
+  out=paper(h('СПРАВКА')+`<p>Дана студенту(ке) ${e(profileFio())} группы ${e(profileGroup())} специальности ${e(practiceSpecialty())} в том, что в период с <b>${start}</b> по <b>${end}</b> он(а) проходил(а) ${practiceKindAccusative()} практику по ${e(pp06ModuleLabel())} в организации ${pp06OrgValue('org')} в объёме ${meta.total} часов.</p><p>Период практики: ${start} — ${end}.</p><p>Руководитель организации: ${pp06OrgValue('orgHead')} __________________</p><p>Руководитель практики от колледжа: ${pp06OrgValue('collegeSupervisor')}</p><p>М.П.</p>`);
  }
  if(type==='orgInfo'){
   out=paper(h('ИНФОРМАЦИЯ ОБ ОРГАНИЗАЦИИ')+`${pp06OrgTable()}<p>Подтверждаю достоверность сведений: __________________ / __________________</p><p>М.П.</p>`);

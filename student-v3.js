@@ -126,8 +126,8 @@ function pp06TitlePage(type){
  const yr=esc(practiceYear());
  let file='', overlays='';
  if(type==='diary'){
-  file='title-pages/diary.png';
-  overlays=white(222,309.5,194,16)+svgText(CX,323,`по ${practiceKind()} практике`,'middle',186,{size:12})
+  file='title-pages/diary.png?v=20261214k';
+  overlays=white(222,309.5,194,16)+svgText(CX,323,`по ${practiceKindDative()} практике`,'middle',186,{size:12})
    +white(162,325.5,356,15)+svgText(CX,337.5,mod.toUpperCase(),'middle',348,{size:11})
    +white(97,340,444,16.5)+svgText(CX,352.5,`специальность ${spec}`,'middle',436,{size:12});
   /* Блок «Студента группы … / ФИО / руководители» — правая колонка макета.
@@ -136,7 +136,7 @@ function pp06TitlePage(type){
   /* Год в макете — второй строкой под словом «Ленинградская»; закрываем только его. */
   if(yr!=='2026')overlays+=white(296,761,44,12)+svgText(CX,770,yr,'middle',32,{size:11});
  }else if(type==='reports'){
-  file='title-pages/reports.png';
+  file='title-pages/reports.png?v=20261214k';
   overlays=white(147,263,343,18)+svgText(CX,277.5,`ОТЧЕТЫ ПО ${kindUp} ПРАКТИКЕ`,'middle',335,{size:13,weight:'bold'})
    +white(161,289.5,315,16)+svgText(CX,301.5,mod,'middle',307,{size:12})
    +white(97,437.5,443,16)+svgText(CX,449.5,`специальности ${spec}`,'middle',435,{size:12});
@@ -144,7 +144,7 @@ function pp06TitlePage(type){
   overlays+=svgText(285.0,392.2,safeFio,'start',295)+svgText(319.0,420.7,`${safeGroup} группа`,'middle',137);
   if(yr!=='2026')overlays+=white(301,762,36,14)+svgText(CX,773.5,yr,'middle',32,{size:11});
  }else{
-  file='title-pages/final.png';
+  file='title-pages/final.png?v=20261214k';
   overlays=white(110,238.5,417,19)+svgText(CX,253.5,`ИТОГОВЫЙ ОТЧЕТ ПО ${kindUp} ПРАКТИКЕ`,'middle',409,{size:13,weight:'bold'})
    +white(128,265,387,15.5)+svgText(CX,276.5,mod.toUpperCase(),'middle',379,{size:11.5})
    +white(97,416.5,443,16)+svgText(CX,428.5,`специальности ${spec}`,'middle',435,{size:12});
@@ -180,7 +180,7 @@ function replacePrintWithCapture(type){
  if(type==='reportsTitle')return pp06TitlePage('reports');
  if(type==='finalTitle')return pp06TitlePage('final');
  if(type==='workSchedule'){
-  return [1,2].map(i=>`<section class="box paper pp06-schedule-page"><img src="schedule-pages/page-${i}.png" alt="График практики, страница ${i}"></section>`).join('');
+  return [1,2].map(i=>`<section class="box paper pp06-schedule-page"><img src="schedule-pages/page-${i}.png?v=20261214k" alt="График практики, страница ${i}"></section>`).join('');
  }
  if(type==='attendance'){
   return pp06AttendancePage();
@@ -198,7 +198,7 @@ function pp06AttendancePage(){
   const hrs=S.slots.filter(s=>s.day===i).length;
   return `<tr><td>${i+1}</td><td>${date(dd.date)}</td><td>${hrs} ч.</td><td>___________</td></tr>`;
  });
- return `<section class="box paper"><h2>УЧЁТ ПРОХОЖДЕНИЯ ${practiceKind().toUpperCase()} ПРАКТИКИ</h2>
+ return `<section class="box paper"><h2>УЧЁТ ПРОХОЖДЕНИЯ ${practiceKindDative().toUpperCase()} ПРАКТИКИ</h2>
  <p>Студент: <b>${esc(profileFio())}</b> · Группа: <b>${esc(profileGroup())}</b></p>
  <table><thead><tr><th>№</th><th>Дата</th><th>Акад. часы</th><th>Отметка и подпись</th></tr></thead><tbody>${rows.join('')}</tbody></table>
  <p>Итого: ${slots().length} часов. Период: ${d.length?date(d[0].date)+' — '+date(d.at(-1).date):'не указан'}</p></section>`;
@@ -209,7 +209,7 @@ function pp06GradebookPage(){
   const hrs=t.hours||S.slots.filter(s=>s.topic===i).length;
   return `<tr><td>${i+1}</td><td>${esc(t.title)}</td><td>${hrs} ч.</td><td>______</td></tr>`;
  });
- return `<section class="box paper"><h2>ВЕДОМОСТЬ УЧЁТА ВЫПОЛНЕНИЯ ${practiceKind().toUpperCase()} ПРАКТИКИ</h2>
+ return `<section class="box paper"><h2>ВЕДОМОСТЬ УЧЁТА ВЫПОЛНЕНИЯ ${practiceKindDative().toUpperCase()} ПРАКТИКИ</h2>
  <p>Студент: <b>${esc(profileFio())}</b> · Группа: <b>${esc(profileGroup())}</b></p>
  <table><thead><tr><th>№</th><th>Виды работ и темы</th><th>Часы</th><th>Оценка</th></tr></thead><tbody>${rows.join('')}</tbody></table>
  <p>Итого: ${slots().length} часов</p></section>`;

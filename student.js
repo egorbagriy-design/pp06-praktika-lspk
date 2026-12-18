@@ -13,6 +13,7 @@ function schedulePracticeType(){const src=String(PP06_DATA.practiceKind||'')+' '
 function practiceType(){if(st.practiceTypeManual)return st.practiceType==='stud'?'stud':'production';const fromSchedule=schedulePracticeType();if(PP06_DATA.customSchedule&&fromSchedule)return fromSchedule;return st.practiceType==='stud'?'stud':'production';}
 function practiceKind(){return practiceType()==='stud'?'учебная':'производственная';}
 function practiceKindDative(){return practiceType()==='stud'?'учебной':'производственной';}
+function practiceKindAccusative(){return practiceType()==='stud'?'учебную':'производственную';}
 function practiceSpecialty(){return String(PP06_DATA.specialty||'').trim()||'09.02.07 Информационные системы и программирование';}
 function practiceYear(){const y=Number(activeSchedule()?.year)||new Date().getFullYear();return String(y);}
 /* Приложения дня: скриншоты и таблицы. Хранятся в st.reports[day].blocks
@@ -113,7 +114,7 @@ function downloadDayWord(dayIndex){
  td,th{border:1px solid #000;padding:6pt;vertical-align:top}
  .center{text-align:center}.signatures{margin-top:28pt}
  </style></head><body>
- <h1>ДНЕВНИК ${practiceKind().toUpperCase()} ПРАКТИКИ</h1>
+ <h1>ДНЕВНИК ${practiceKindDative().toUpperCase()} ПРАКТИКИ</h1>
  <p><b>Студент:</b> ${esc(st.fio||'________________')}</p>
  <p><b>Группа:</b> ${esc(st.group||'________________')}</p>
  <p><b>Специальность:</b> ${esc(st.specialty||practiceSpecialty())}</p>
@@ -178,10 +179,56 @@ function heading(name){
  return `<h2>${name}</h2><p><b>${esc(S.title||practiceKind()+' практика')}</b> · ${esc(identity.group||S.group)} · ${period} · ${total} часов</p><p><b>Студент:</b> ${esc(identity.fio)} · <b>Группа:</b> ${esc(identity.group)}</p><p><b>Организация:</b> ${esc(st.org||'________________')} · <b>Проект / ИС:</b> ${esc(st.project||'________________')}</p><p><b>Руководитель от организации:</b> ${esc(st.orgSupervisor||'________________')} · <b>Руководитель от колледжа:</b> ${esc(st.collegeSupervisor||'________________')}</p>`;
 }
 function paper(s){return '<section class="box paper">'+s+'</section>'}
-function printDoc(type){saveStudent();let output='';if(type==='diary'){output+=paper(heading('ДНЕВНИК ' + practiceKind().toUpperCase() + ' ПРАКТИКИ')+`<p>Руководитель практики от организации: ${esc(st.orgSupervisor||'________________')}</p><p>Руководитель практики от колледжа: ${esc(st.collegeSupervisor||'________________')}</p>`+'<table><tr><th>Дата</th><th>Выполненная работа</th><th>Часов</th><th>Преподаватели и часы</th><th>Подпись руководителя</th></tr>'+activeSchedule().days.map((d,i)=>`<tr><td>${date(d.date)}</td><td><b>Цель:</b> ${esc(dayGoal(i))}<br><b>Работа:</b> ${esc((st.reports[i]||{}).actions||dayTasks(i).map(x=>activeSchedule().topics[x.id].title).join('; '))}</td><td>${d.hours}</td><td>${esc(dayOwner(i))}</td><td></td></tr>`).join('')+'</table><p>Итого: '+slots().length+' часов. Подпись руководителя от организации _______________ &nbsp; Подпись руководителя от колледжа _______________</p>')}
+/* Итоговый отчёт собирается из данных профиля и дневников: разделы не должны оставаться пустыми.
+   Если данных нет, возвращается пустая строка — тогда печатается линия для заполнения от руки. */
+function pp06FinalOrgText(){
+ const bits=[];
+ if(st.org)bits.push(st.org);
+ if(st.orgShortName&&st.orgShortName!==st.org)bits.push('('+st.orgShortName+')');
+ if(st.orgLegalAddress)bits.push('Юридический адрес: '+st.orgLegalAddress+'.');
+ if(st.orgActualAddress)bits.push('Фактический адрес / подразделение: '+st.orgActualAddress+'.');
+ if(st.orgActivity)bits.push('Основной вид деятельности: '+st.orgActivity+'.');
+ if(st.orgSupervisor)bits.push('Руководитель практики от организации: '+st.orgSupervisor+(st.orgSupervisorPosition?', '+st.orgSupervisorPosition:'')+'.');
+ if(st.collegeSupervisor)bits.push('Руководитель практики от колледжа: '+st.collegeSupervisor+'.');
+ if(st.orgDescription)bits.push(st.orgDescription);
+ return bits.join(' ');
+}
+function pp06FinalGoalText(){
+ const parts=[];
+ const goal=typeof projectGoal==='function'?projectGoal():'';
+ if(goal)parts.push(goal);
+ if(st.project)parts.push('Тема проекта: «'+st.project+'».');
+ const obj=typeof getProjectObject==='function'?getProjectObject():'';
+ if(obj)parts.push('Объект сопровождения: '+obj+'.');
+ return parts.join(' ');
+}
+function pp06FinalToolsText(){
+ const sections=[...new Set(activeSchedule().topics.map(t=>String(t.section||'').trim()).filter(Boolean))];
+ const parts=[];
+ if(sections.length)parts.push('Разделы ПМ, отработанные в ходе практики: '+sections.join(', ')+'.');
+ parts.push('Инструменты и материалы подобирались по темам и заданиям графика практики; созданные файлы, скриншоты и иные доказательства приложены к отчётам за дни практики.');
+ return parts.join(' ');
+}
+function pp06FinalResultsText(){
+ const days=activeSchedule().days;
+ const done=days.filter((d,i)=>String((st.reports[i]||{}).actions||'').trim()).length;
+ const parts=['Выполнено '+done+' из '+days.length+' дней графика; общий объём — '+slots().length+' часов.'];
+ const list=days.map((d,i)=>{const a=String((st.reports[i]||{}).actions||'').trim();return a?date(d.date)+': '+a:''}).filter(Boolean);
+ if(list.length)parts.push(list.join(' '));
+ return parts.join(' ');
+}
+function pp06FinalIssuesText(){
+ const list=activeSchedule().days.map((d,i)=>{const v=String((st.reports[i]||{}).issues||'').trim();return v?date(d.date)+': '+v:''}).filter(Boolean);
+ return list.join(' ');
+}
+function pp06FinalConclusionText(){
+ const list=activeSchedule().days.map((d,i)=>{const v=String((st.reports[i]||{}).conclusion||'').trim();return v?date(d.date)+': '+v:''}).filter(Boolean);
+ return list.join(' ');
+}
+function printDoc(type){saveStudent();let output='';if(type==='diary'){output+=paper(heading('ДНЕВНИК ' + practiceKindDative().toUpperCase() + ' ПРАКТИКИ')+`<p>Руководитель практики от организации: ${esc(st.orgSupervisor||'________________')}</p><p>Руководитель практики от колледжа: ${esc(st.collegeSupervisor||'________________')}</p>`+'<table><tr><th>Дата</th><th>Выполненная работа</th><th>Часов</th><th>Преподаватели и часы</th><th>Подпись руководителя</th></tr>'+activeSchedule().days.map((d,i)=>`<tr><td>${date(d.date)}</td><td><b>Цель:</b> ${esc(dayGoal(i))}<br><b>Работа:</b> ${esc((st.reports[i]||{}).actions||dayTasks(i).map(x=>activeSchedule().topics[x.id].title).join('; '))}</td><td>${d.hours}</td><td>${esc(dayOwner(i))}</td><td></td></tr>`).join('')+'</table><p>Итого: '+slots().length+' часов. Подпись руководителя от организации _______________ &nbsp; Подпись руководителя от колледжа _______________</p>')}
 if(type==='themes')output+=paper(heading('ТЕМАТИЧЕСКИЙ ПЛАН')+'<table><tr><th>№</th><th>Наименование работ</th><th>Часов</th><th>Даты выполнения</th><th>Преподаватель</th></tr>'+activeSchedule().topics.map((t,i)=>{let ss=slots().filter(s=>s.topic===i),dd=[...new Set(ss.map(s=>date(s.date)))],nn=[...new Set(slots().map((s,j)=>s.topic===i?(owners()?.[j]||'Не назначен'):null).filter(Boolean))];return `<tr><td>${i+1}</td><td>${esc(t.title)}</td><td>${t.hours}</td><td>${dd.join(', ')}</td><td>${esc(nn.join('; '))}</td></tr>`}).join('')+'</table>');
 if(type==='timesheet')output+=paper(heading('ТАБЕЛЬ УЧЁТА ЧАСОВ')+'<table><tr><th>Дата</th><th>День</th><th>Часов по графику</th><th>Фактически отработано</th><th>Подпись</th></tr>'+activeSchedule().days.map((d,i)=>`<tr><td>${date(d.date)}</td><td>${i+1}</td><td>${d.hours}</td><td>____</td><td></td></tr>`).join('')+'</table><p>Итого по графику: '+slots().length+' часов. Фактические часы заполняет и подтверждает организация.</p>');
 if(type==='daily')output+=activeSchedule().days.map((d,i)=>{let r=st.reports[i]||{};return paper(heading('ОТЧЁТ ЗА ДЕНЬ № '+(i+1))+'<p><b>Дата:</b> '+date(d.date)+' · '+d.hours+' ч</p><p><b>Задания:</b> '+dayTasks(i).map(t=>esc(activeSchedule().topics[t.id].title)+' ('+t.hours+' ч)').join('; ')+'</p><p><b>Выполнено:</b> '+esc(r.actions||'Не заполнено')+'</p><p><b>Результаты:</b> '+esc(r.result||'Не заполнено')+'</p><p><b>Проблемы:</b> '+esc(r.issues||'Не заполнено')+'</p><p><b>Вывод:</b> '+esc(r.conclusion||'Не заполнено')+'</p><p>Руководитель практики от организации: '+esc(st.orgSupervisor||'________________')+' __________________</p><p>Руководитель практики от колледжа: '+esc(st.collegeSupervisor||'________________')+' __________________</p>')}).join('');
-if(type==='final')output+=paper(heading('ИТОГОВЫЙ ОТЧЁТ ПО ' + practiceKind().toUpperCase() + ' ПРАКТИКЕ')+'<p>Проект / информационная система: '+esc(st.project||'________________')+'</p><p>Срок: '+(activeSchedule().days.length?date(activeSchedule().days[0].date)+' — '+date(activeSchedule().days.at(-1).date):'не указан')+'; объём: '+slots().length+' часов.</p><h3>1. Характеристика предприятия и объекта сопровождения</h3><p>________________________________________________________</p><h3>2. Цели, задачи и инструменты</h3><p>________________________________________________________</p><h3>3. Основные выполненные работы</h3>'+activeSchedule().days.map((d,i)=>'<p>'+date(d.date)+': '+esc((st.reports[i]||{}).actions||'Не заполнено')+'</p>').join('')+'<h3>4. Результаты, выявленные проблемы и рекомендации</h3><p>________________________________________________________</p><h3>5. Выводы</h3><p>________________________________________________________</p>'+'<p>Подпись студента _____________  Руководитель практики от организации: '+esc(st.orgSupervisor||'________________')+' _____________  Руководитель практики от колледжа: '+esc(st.collegeSupervisor||'________________')+' _____________</p>');
+if(type==='final')output+=paper(heading('ИТОГОВЫЙ ОТЧЁТ ПО ' + practiceKindDative().toUpperCase() + ' ПРАКТИКЕ')+'<p>Проект / информационная система: '+esc(st.project||'________________')+'</p><p>Срок: '+(activeSchedule().days.length?date(activeSchedule().days[0].date)+' — '+date(activeSchedule().days.at(-1).date):'не указан')+'; объём: '+slots().length+' часов.</p><h3>1. Характеристика предприятия и объекта сопровождения</h3><p>'+(esc(pp06FinalOrgText())||'________________________________________________________')+'</p><h3>2. Цели, задачи и инструменты</h3><p>'+(esc(pp06FinalGoalText())||'________________________________________________________')+'</p><p>'+(esc(pp06FinalToolsText())||'________________________________________________________')+'</p><h3>3. Основные выполненные работы</h3>'+activeSchedule().days.map((d,i)=>'<p>'+date(d.date)+': '+esc((st.reports[i]||{}).actions||'Не заполнено')+'</p>').join('')+'<h3>4. Результаты, выявленные проблемы и рекомендации</h3><p>'+(esc(pp06FinalResultsText())||'________________________________________________________')+'</p><p>'+(esc(pp06FinalIssuesText())||'________________________________________________________')+'</p><h3>5. Выводы</h3><p>'+(esc(pp06FinalConclusionText())||'________________________________________________________')+'</p>'+'<p>Подпись студента _____________  Руководитель практики от организации: '+esc(st.orgSupervisor||'________________')+' _____________  Руководитель практики от колледжа: '+esc(st.collegeSupervisor||'________________')+' _____________</p>');
 $('printArea').innerHTML=output;document.querySelectorAll('main>.box').forEach(el=>el.classList.add('hidden'));$('printArea').classList.remove('hidden');window.print();document.querySelectorAll('main>.box').forEach(el=>el.classList.remove('hidden'));$('printArea').classList.add('hidden');}
 // Initialisation is performed after student-v3.js has loaded.
