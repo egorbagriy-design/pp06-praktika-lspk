@@ -126,7 +126,7 @@ function pp06TitlePage(type){
  const yr=esc(practiceYear());
  let file='', overlays='';
  if(type==='diary'){
-  file='title-pages/diary.png?v=20261214k';
+  file='title-pages/diary.png?v=20261214l';
   overlays=white(222,309.5,194,16)+svgText(CX,323,`по ${practiceKindDative()} практике`,'middle',186,{size:12})
    +white(162,325.5,356,15)+svgText(CX,337.5,mod.toUpperCase(),'middle',348,{size:11})
    +white(97,340,444,16.5)+svgText(CX,352.5,`специальность ${spec}`,'middle',436,{size:12});
@@ -136,7 +136,7 @@ function pp06TitlePage(type){
   /* Год в макете — второй строкой под словом «Ленинградская»; закрываем только его. */
   if(yr!=='2026')overlays+=white(296,761,44,12)+svgText(CX,770,yr,'middle',32,{size:11});
  }else if(type==='reports'){
-  file='title-pages/reports.png?v=20261214k';
+  file='title-pages/reports.png?v=20261214l';
   overlays=white(147,263,343,18)+svgText(CX,277.5,`ОТЧЕТЫ ПО ${kindUp} ПРАКТИКЕ`,'middle',335,{size:13,weight:'bold'})
    +white(161,289.5,315,16)+svgText(CX,301.5,mod,'middle',307,{size:12})
    +white(97,437.5,443,16)+svgText(CX,449.5,`специальности ${spec}`,'middle',435,{size:12});
@@ -144,7 +144,7 @@ function pp06TitlePage(type){
   overlays+=svgText(285.0,392.2,safeFio,'start',295)+svgText(319.0,420.7,`${safeGroup} группа`,'middle',137);
   if(yr!=='2026')overlays+=white(301,762,36,14)+svgText(CX,773.5,yr,'middle',32,{size:11});
  }else{
-  file='title-pages/final.png?v=20261214k';
+  file='title-pages/final.png?v=20261214l';
   overlays=white(110,238.5,417,19)+svgText(CX,253.5,`ИТОГОВЫЙ ОТЧЕТ ПО ${kindUp} ПРАКТИКЕ`,'middle',409,{size:13,weight:'bold'})
    +white(128,265,387,15.5)+svgText(CX,276.5,mod.toUpperCase(),'middle',379,{size:11.5})
    +white(97,416.5,443,16)+svgText(CX,428.5,`специальности ${spec}`,'middle',435,{size:12});
@@ -156,21 +156,25 @@ function pp06TitlePage(type){
  const collegeName=esc(String(st.collegeSupervisor||'').trim());
  const baseName=String(st.org||'').trim();
  const projectName=String(st.project||'').trim();
+ /* ФИО руководителей — над линией подписи (поле для подписи на скане):
+    diary: линии y=586.8 и y=635.3, x=311.4..458.8;
+    reports: y=561.1 (365.2..442.2) и y=588.7 (347.0..438.1);
+    final:   y=512.6 и y=540.2 — те же поля. Текст подгоняется по ширине поля. */
  if(type==='diary'){
-  if(baseName)overlays+=svgText(297.6,500.0,`База практики: ${esc(baseName)}`,'middle',450);
-  if(projectName)overlays+=svgText(297.6,516.0,`Проект: ${esc(projectName)}`,'middle',450);
-  if(orgName)overlays+=`<rect x="310" y="573" width="205" height="16" fill="white"/>`+svgText(311.9,585.0,orgName,'start',200,{size:12});
-  if(collegeName)overlays+=`<rect x="310" y="623" width="205" height="16" fill="white"/>`+svgText(311.9,635.0,collegeName,'start',200,{size:12});
+  if(baseName)overlays+=svgText(297.6,500.0,`База практики: ${esc(baseName)}`,'middle',450,{size:9});
+  if(projectName)overlays+=svgText(297.6,516.0,`Проект: ${esc(projectName)}`,'middle',450,{size:10});
+  if(orgName)overlays+=svgText(311.4,584.5,orgName,'start',146,{size:10});
+  if(collegeName)overlays+=svgText(311.4,633.0,collegeName,'start',146,{size:10});
  }else if(type==='reports'){
-  if(baseName)overlays+=svgText(297.6,470.0,`База практики: ${esc(baseName)}`,'middle',450);
-  if(projectName)overlays+=svgText(297.6,486.0,`Проект: ${esc(projectName)}`,'middle',450);
-  if(orgName)overlays+=`<rect x="284" y="550" width="90" height="16" fill="white"/>`+svgText(285,562.0,orgName,'start',88,{size:10});
-  if(collegeName)overlays+=`<rect x="343" y="577" width="119" height="16" fill="white"/>`+svgText(344,589.0,collegeName,'start',117,{size:10});
+  if(baseName)overlays+=svgText(297.6,470.0,`База практики: ${esc(baseName)}`,'middle',450,{size:9});
+  if(projectName)overlays+=svgText(297.6,486.0,`Проект: ${esc(projectName)}`,'middle',450,{size:10});
+  if(orgName)overlays+=svgText(403.7,558.8,orgName,'middle',76,{size:7.5});
+  if(collegeName)overlays+=svgText(392.5,586.4,collegeName,'middle',90,{size:7.5});
  }else{
-  if(baseName)overlays+=svgText(297.6,470.0,`База практики: ${esc(baseName)}`,'middle',450);
-  if(projectName)overlays+=svgText(297.6,486.0,`Проект: ${esc(projectName)}`,'middle',450);
-  if(orgName)overlays+=`<rect x="284" y="501" width="90" height="16" fill="white"/>`+svgText(285,513.0,orgName,'start',88,{size:10});
-  if(collegeName)overlays+=`<rect x="343" y="528" width="119" height="16" fill="white"/>`+svgText(344,540.0,collegeName,'start',117,{size:10});
+  if(baseName)overlays+=svgText(297.6,470.0,`База практики: ${esc(baseName)}`,'middle',450,{size:9});
+  if(projectName)overlays+=svgText(297.6,486.0,`Проект: ${esc(projectName)}`,'middle',450,{size:10});
+  if(orgName)overlays+=svgText(403.7,510.3,orgName,'middle',76,{size:7.5});
+  if(collegeName)overlays+=svgText(392.5,537.9,collegeName,'middle',90,{size:7.5});
  }
  return `<section class="pp06-title-sheet pp06-title-image"><img class="pp06-title-image-bg" src="${file}" alt=""><svg class="pp06-title-overlay" viewBox="0 0 595.3 841.9" preserveAspectRatio="none" aria-hidden="true">${overlays}</svg></section>`;
 }
@@ -180,7 +184,7 @@ function replacePrintWithCapture(type){
  if(type==='reportsTitle')return pp06TitlePage('reports');
  if(type==='finalTitle')return pp06TitlePage('final');
  if(type==='workSchedule'){
-  return [1,2].map(i=>`<section class="box paper pp06-schedule-page"><img src="schedule-pages/page-${i}.png?v=20261214k" alt="График практики, страница ${i}"></section>`).join('');
+  return [1,2].map(i=>`<section class="box paper pp06-schedule-page"><img src="schedule-pages/page-${i}.png?v=20261214l" alt="График практики, страница ${i}"></section>`).join('');
  }
  if(type==='attendance'){
   return pp06AttendancePage();
